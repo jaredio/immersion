@@ -335,16 +335,27 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 12px; }
 .profile-rich-text table { width:100%;border-collapse:collapse;font-size:12px; }
 .profile-rich-text :is(th,td) { padding:8px;border:1px solid #ffffff12;text-align:left; }
 .profile-rich-text img { max-width:100%;height:auto;display:block;margin:12px auto;border-radius:8px; }
-.profile-socials { display:flex;flex-wrap:wrap;gap:7px;margin:18px 0 22px; }
-.profile-socials a { display:inline-flex;align-items:center;padding:7px 11px;border:1px solid #ffffff12;border-radius:8px;background:#ffffff04;color:#dadbe5;text-decoration:none;font-size:11px; }
-.profile-socials a:hover { border-color:color-mix(in srgb,var(--accent) 35%,transparent);color:var(--accent); }
-.profile-social-link { display:inline-flex;align-items:center;gap:8px;max-width:100%;min-width:0;border-radius:7px;transition:color .15s,background-color .15s,border-color .15s,box-shadow .15s; }
-.profile-social-link>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.profile-social-link svg { width:17px;height:17px;flex:none;fill:currentColor; }
-.profile-rich-text a.profile-social-link { padding:3px 7px;text-decoration:none;border:1px solid #ffffff12; }
-.profile-socials a.profile-social-link,.profile-rich-text a.profile-social-link { color:var(--social-color);border-color:color-mix(in srgb,var(--social-color) 40%,transparent);background:color-mix(in srgb,var(--social-color) 9%,transparent); }
-.profile-socials a.profile-social-link:is(:hover,:focus-visible),.profile-rich-text a.profile-social-link:is(:hover,:focus-visible) { color:var(--social-color);border-color:color-mix(in srgb,var(--social-color) 65%,transparent);background:color-mix(in srgb,var(--social-color) 18%,transparent);box-shadow:0 0 14px color-mix(in srgb,var(--social-color) 16%,transparent); }
-@media(prefers-reduced-motion:reduce){.profile-social-link{transition:none}}
+.profile-socials { display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 22px; }
+.profile-socials > a,.profile-rich-text a.profile-social-link { display:inline-flex;align-items:center;gap:8px;min-width:0;border:1px solid #ffffff16;border-radius:7px;background:#1a1a20;color:#ebebf2;text-decoration:none;font-size:11px;transition:background-color .15s,border-color .15s; }
+.profile-socials > a { flex:none;inline-size:min(144px,100%);block-size:44px;padding:5px 8px;font-weight:600;line-height:1.2; }
+.profile-socials > a:not(.profile-social-link) { justify-content:center;background:transparent; }
+.profile-socials > a:is(:hover,:focus-visible),.profile-rich-text a.profile-social-link:is(:hover,:focus-visible) { border-color:#ffffff38;background:#24242c; }
+.profile-socials > a:focus-visible,.profile-rich-text a.profile-social-link:focus-visible { outline:2px solid #b7b7ca;outline-offset:2px; }
+.profile-social-link { max-width:100%; }
+.profile-social-copy { display:grid;gap:2px;min-width:0; }
+.profile-social-copy > span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.profile-social-name + .profile-social-account { color:#a6a6b8;font-size:10px;font-weight:400; }
+.profile-social-link > svg { width:16px;height:16px;flex:none;fill:var(--social-mark,var(--social-color)); }
+.profile-socials .profile-social-link > svg { width:30px;height:30px;padding:6px;border-radius:5px;background:var(--social-tile,#25252d); }
+.profile-socials [data-social-platform="X"] { --social-tile:#080809; }
+.profile-socials [data-social-platform="Instagram"] { --social-tile:#391d30;--social-mark:#ff77ab; }
+.profile-socials [data-social-platform="YouTube"] { --social-tile:#361b20;--social-mark:#ff4e57; }
+.profile-socials [data-social-platform="Discord"] { --social-tile:#5865f2;--social-mark:#fff; }
+.profile-socials [data-social-platform="TikTok"] { --social-tile:#0c0c0f; }
+.profile-socials [data-social-platform="Facebook"] { --social-tile:#213755;--social-mark:#85baff; }
+.profile-socials [data-social-platform="Twitch"] { --social-tile:#322145;--social-mark:#c8a4ff; }
+.profile-rich-text a.profile-social-link { padding:3px 7px;vertical-align:middle; }
+@media(prefers-reduced-motion:reduce){.profile-socials > a,.profile-rich-text a.profile-social-link{transition:none}}
 .profile-followers { display:flex;align-items:center;gap:5px;margin:0 0 13px;color:#e3e3ed;font-size:13px;font-weight:700; }
 .profile-followers svg { width:15px;height:15px;flex:none;margin-inline-end:2px;color:#a8a8b9; }
 .profile-followers strong { font-weight:inherit;font-variant-numeric:tabular-nums; }

@@ -53,7 +53,7 @@ try{
   });
   for(const name of ['x-post-data','x-posts','media-data','social-profile-data','profile','profile-preview','channel-library'])await page.addScriptTag({path:`extension/${name}.js`});
   await page.evaluate(()=>{
-    const links=[['Instagram','https://instagram.com/creator.name'],['X','https://x.com/creator'],['Discord','https://discord.gg/community'],['TikTok','https://www.tiktok.com/@creator'],['YouTube','https://www.youtube.com/@CreatorMusic']];
+    const links=[['Instagram','https://instagram.com/creator.name'],['X','https://x.com/creator'],['Discord','https://discord.gg/community'],['TikTok','https://www.tiktok.com/@creator'],['YouTube','https://www.youtube.com/@CreatorMusic'],['Open channel ↗','https://kick.com/creator']];
     for(const id of ['single','workspace']){
       const root=document.getElementById(id).attachShadow({mode:'open'}),style=document.createElement('link');style.rel='stylesheet';style.href='https://kick.com/ui.css';
       // Keep the fixture's local styles; no provider documents are embedded.
@@ -68,12 +68,33 @@ try{
   await page.evaluate(css=>{for(const id of ['single','workspace']){const style=document.createElement('style');style.textContent=css;document.getElementById(id).shadowRoot.prepend(style);}},css);
   assert.equal(await page.evaluate(()=>profileRequests.length),0,'profile arrival never requests social previews');
   const popup=page.locator('#kr-social-preview');
+  async function checkButtonSizes(surface){
+    const layout=await surface.locator('.profile-socials > a').evaluateAll(nodes=>nodes.map(node=>{
+      const {width,height,right}=node.getBoundingClientRect();
+      return {width,height,right,shadow:getComputedStyle(node).boxShadow};
+    }));
+    assert.equal(layout.length,6);
+    const viewportWidth=await page.evaluate(()=>innerWidth);
+    for(const {width,height,right,shadow} of layout){
+      assert.equal(width,144);
+      assert.equal(height,44);
+      assert.ok(right<=viewportWidth,'buttons stay within the viewport');
+      assert.equal(shadow,'none');
+    }
+  }
   for(const id of ['single','workspace']){
     const surface=page.locator('#'+id);
     assert.deepEqual(await surface.locator('.nav a').allTextContents(),['About','Schedule','Overview','Videos','Clips']);
     const tabs=await surface.locator('.nav a').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().left));assert.ok(tabs[2]>tabs[1],'media tabs sit on the opposite side of About/Schedule');
-    assert.deepEqual(await surface.locator('.profile-social-link').allTextContents(),['@creator.name','@creator','discord.gg/community','@creator','@CreatorMusic']);
+    assert.deepEqual(await surface.locator('.profile-social-name').allTextContents(),['Instagram','X','Discord','TikTok','YouTube']);
+    assert.deepEqual(await surface.locator('.profile-social-account').allTextContents(),['@creator.name','@creator','discord.gg/community','@creator','@CreatorMusic']);
     assert.equal(await surface.locator('.profile-social-link > svg').count(),5,'decorating twice never duplicates logos');
+    assert.ok(await surface.locator('[data-social-platform="YouTube"] svg path').evaluate(path=>{
+      const mark=path.getBoundingClientRect(),tile=path.ownerSVGElement.getBoundingClientRect();
+      return Math.abs(mark.top+mark.height/2-tile.top-tile.height/2)<.15;
+    }),'the YouTube artwork is vertically centered in its tile');
+    assert.deepEqual(await surface.locator('[data-social-platform="TikTok"] svg path').evaluateAll(paths=>paths.map(path=>path.getAttribute('fill'))),['#25f4ee','#fe2c55',null]);
+    await checkButtonSizes(surface);
     await surface.locator('[data-social-platform="X"]').hover();
     await popup.locator('.identity').getByText('Creator Name',{exact:true}).waitFor();
     assert.deepEqual(await popup.locator('.stat strong').allTextContents(),['19.8K','123','456']);
@@ -139,13 +160,22 @@ try{
   await page.mouse.move(1,1);await page.locator('#single [data-social-platform="YouTube"]').hover();await popup.getByRole('button',{name:'Retry preview'}).waitFor();
   assert.ok((await popup.locator('.status').textContent()).includes('could not be loaded'));await popup.getByRole('button',{name:'Retry preview'}).click();await popup.getByText('Creator Music',{exact:true}).waitFor();
   assert.equal(await popup.locator('.gallery[data-format="landscape"] a').count(),2);assert.equal(await popup.locator('.post-title').first().textContent(),'Recent upload 1');
+  const youtubeAction=popup.locator('.identity').getByRole('link',{name:'View full YouTube channel'});
+  assert.equal(await youtubeAction.textContent(),'View channel');
+  assert.equal(await youtubeAction.getAttribute('href'),'https://www.youtube.com/@CreatorMusic');
   await page.keyboard.press('Escape');await popup.waitFor({state:'detached'});
   await page.mouse.move(1,1);await page.locator('#single [data-social-platform="TikTok"]').hover();await popup.getByText('Creator TikToks',{exact:true}).waitFor();
   assert.equal(await popup.locator('.gallery[data-format="portrait"] a').count(),2);assert.equal(await popup.locator('.post-play').count(),2);
+  assert.equal(await popup.locator('.platform svg path').count(),3);
+  assert.equal(await popup.locator('.identity').evaluate(node=>getComputedStyle(node).justifyItems),'center');
+  assert.equal(await popup.getByRole('link',{name:'View full TikTok profile ↗'}).getAttribute('href'),'https://www.tiktok.com/@creator');
   await page.keyboard.press('Escape');await popup.waitFor({state:'detached'});
   for(const width of [1100,390]){
     await page.setViewportSize({width,height:800});
     await page.mouse.move(1,1);
+    await checkButtonSizes(page.locator('#single'));
+    await mkdir('artifacts',{recursive:true});
+    await page.locator('#single .profile-socials').screenshot({path:`artifacts/${engine.name()}-social-buttons-${width}.png`});
     await page.locator('#single [data-social-platform="X"]').hover();await popup.locator('.identity').getByText('Creator Name',{exact:true}).waitFor();
     assert.equal(await popup.locator('.card').evaluate(node=>{const r=node.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}),true,'hover window fits the viewport');
     await mkdir('artifacts',{recursive:true});await popup.locator('.card').screenshot({path:`artifacts/${engine.name()}-social-profile-${width}.png`});

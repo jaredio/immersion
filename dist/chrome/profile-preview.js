@@ -1,6 +1,6 @@
 /* Profile preview UI, evaluated on the first hover or focus. */
 (() => {
-  const {url,image,link}=KickRefinedProfile;
+  const {url,image,link,socialIcon}=KickRefinedProfile;
   // Verification artwork from the X profile icon sprite.
   const xVerificationBadges={
     individual:`<path fill="#1d9bf0" fill-rule="evenodd" d="M12 1.75c1.4 0 2.62.87 3.34 2.19 1.44-.43 2.92-.17 3.91.81s1.24 2.47.81 3.91c1.32.72 2.2 1.94 2.2 3.34s-.88 2.62-2.2 3.34c.43 1.44.18 2.92-.81 3.9-.99 1-2.47 1.25-3.91.82-.72 1.32-1.94 2.19-3.34 2.19s-2.62-.87-3.34-2.2c-1.44.44-2.92.18-3.9-.8-1-.99-1.24-2.47-.82-3.91-1.32-.72-2.19-1.95-2.19-3.34 0-1.4.87-2.62 2.2-3.34-.43-1.44-.18-2.92.8-3.9.99-1 2.47-1.25 3.91-.82.72-1.32 1.95-2.19 3.34-2.19M10.45 13.3l-2.23-2.25-1.42 1.4 3.7 3.75 6.24-6.77-1.47-1.36z"/>`,
@@ -31,8 +31,8 @@
   const deferHide=()=>{clearTimeout(hideTimer);hideTimer=setTimeout(hideSocialPreview,160);};
   function showSocialPreview(anchor,identity,point,cancelPending){
     hideSocialPreview();if(!anchor.isConnected)return;
-    const isX=identity.label==='X',isInstagram=identity.label==='Instagram';
-    const compactAccount=isX||isInstagram,initials=identity.handle.slice(0,2).toUpperCase();
+    const isX=identity.label==='X',isInstagram=identity.label==='Instagram',isYouTube=identity.label==='YouTube';
+    const compactAccount=isX||isInstagram||isYouTube,initials=identity.handle.slice(0,2).toUpperCase();
     const host=document.createElement('div');host.id='kr-social-preview';host.setAttribute('popover','manual');host.style.cssText='position:fixed;inset:auto;margin:0;padding:0;border:0;background:transparent;overflow:visible;z-index:2147483647';
     const shadow=host.attachShadow({mode:'open'}),style=document.createElement('style');style.textContent=`
 :host{color-scheme:dark;font:11px/1.45 Inter,ui-sans-serif,system-ui,sans-serif;color:#e9e9f0}
@@ -41,7 +41,9 @@
 .card[data-provider=x]{--x-blue:#6dc2ff;--x-muted:#95a0ab;--x-rule:#2a2f36;background:#08090b;border-color:var(--x-rule);color:#f3f5f7}
 .card[data-provider=instagram]{background:radial-gradient(ellipse at 15% 0%,#301928,#15121a 55%);border-color:#e4408b3b;color:#fff4fa}
 .card:is([data-provider=x],[data-provider=instagram]){width:min(304px,calc(100vw - 24px));border-radius:16px;box-shadow:0 12px 34px #000a}
-.card[data-provider=tiktok]{background:#101216;border-color:#25f4ee28}.card[data-provider=youtube]{background:#151516;border-color:#ff424228}.card[data-provider=discord]{background:#15161f;border-color:#8b91ff38}
+.card[data-provider=tiktok]{background:#111113;border-color:#ffffff24;border-radius:12px;color:#fafafa}
+.card[data-provider=youtube]{background:#0f0f0f;border-color:#303030;border-radius:14px;color:#f1f1f1}
+.card[data-provider=discord]{background:#15161f;border-color:#8b91ff38}
 .cover{display:none;position:relative;overflow:hidden}.card[data-banner=true] .cover{display:block;height:64px}.cover>img{display:block;width:100%;height:100%;object-fit:cover}
 .profile-body{padding:12px}.identity{position:relative;display:flex;align-items:center;gap:9px;min-width:0}.avatar{display:grid;place-items:center;width:40px;height:40px;flex:none;overflow:hidden;border-radius:50%;background:#262630;color:var(--social-color)}.avatar img{width:100%;height:100%;object-fit:cover}.avatar svg{width:21px;height:21px;fill:currentColor}
 .card[data-banner=true] .profile-body{padding-top:0}.card[data-banner=true] .identity{margin-top:-13px}.card[data-banner=true] .avatar{width:46px;height:46px;border:3px solid #121218}.card[data-banner=true] .words,.card[data-banner=true] .platform{padding-top:12px}
@@ -65,6 +67,18 @@
 .card[data-provider=x] .verified{margin-inline-start:3px;color:var(--x-blue);vertical-align:middle}
 .card[data-provider=x] .verified svg{width:15px;height:15px;stroke:none}
 .card[data-provider=instagram] .verified{margin-inline-start:3px;color:#79a5ff;vertical-align:middle}
+.card[data-provider=tiktok] .identity{display:grid;justify-items:center;gap:6px;text-align:center}
+.card[data-provider=tiktok] .avatar{width:51px;height:51px;background:#242427}
+.card[data-provider=tiktok] .words{max-width:100%}
+.card[data-provider=tiktok] .name{justify-content:center;font-size:15px;font-weight:750}
+.card[data-provider=tiktok] .platform{position:absolute;top:0;right:0;color:#e5e5e5;padding:0}
+.card[data-provider=tiktok] .description{text-align:center}
+.card[data-provider=youtube][data-banner=true] .cover{height:50px}
+.card[data-provider=youtube] .profile-body{padding:12px}
+.card[data-provider=youtube] .identity{margin-top:0}
+.card[data-provider=youtube] .avatar{width:42px;height:42px;border:0;background:#272727;color:#f1f1f1}
+.card[data-provider=youtube] .words{padding-top:0}
+.card[data-provider=youtube] .name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:750}
 .description{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;margin:9px 0 0;color:#c4c4d2;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.description:empty,.details:empty,.stats:empty,.gallery:empty,.status:empty,.uploads-note:empty{display:none}
 .stats{display:flex;flex-wrap:wrap;gap:7px 12px;margin-top:9px}.stat{display:inline-flex;align-items:baseline;gap:4px}.stat strong{color:#ededf5;font-size:11px;font-weight:650}.stat small{color:#8f8fa2;font-size:10px}.details{margin-top:7px;color:#85859a;font-size:10px}
 .gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:10px}.gallery a{display:block;position:relative;aspect-ratio:1;margin:0;padding:0;overflow:hidden;border:1px solid #ffffff08;border-radius:6px;background:#22222b}.gallery img{display:block;width:100%;height:100%;object-fit:cover}
@@ -73,6 +87,15 @@
 .card[data-provider=instagram] .gallery a:hover{border-color:#f39ac6}
 .gallery[data-format=portrait]{grid-template-columns:repeat(2,minmax(0,1fr));max-width:206px;gap:6px}.gallery[data-format=portrait] a{aspect-ratio:3/4}.gallery[data-format=landscape]{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.gallery[data-format=landscape] a{aspect-ratio:auto;background:none;border:0}
 .post-thumbnail{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;border-radius:6px;background:#22222b}.post-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:4px;color:#b9bacb;font-size:10px;line-height:1.35}.post-play{position:absolute;right:4px;bottom:4px;display:grid;place-items:center;padding:2px 4px;border-radius:3px;background:#000b;color:#fff;font-size:9px}.post-play svg{width:11px;height:11px;fill:currentColor}
+.card[data-provider=tiktok] .stats{justify-content:center;gap:10px}
+.card[data-provider=tiktok] .stat{flex-direction:column;align-items:center;gap:1px;padding-inline:6px}
+.card[data-provider=tiktok] .stat strong{font-size:13px}
+.card[data-provider=tiktok] .gallery{margin-inline:auto;gap:3px}
+.card[data-provider=tiktok] .gallery a{aspect-ratio:9/16;border:0;border-radius:3px}
+.card[data-provider=tiktok] .post-play{inset:auto auto 4px 4px}
+.card[data-provider=youtube] .gallery:not(:empty){padding-top:10px;border-top:1px solid #303030}
+.card[data-provider=youtube] .post-thumbnail{border-radius:8px;background:#272727}
+.card[data-provider=youtube] .post-title{color:#f1f1f1;font-weight:600}
 .recent-posts{margin:10px -13px -13px;border-top:1px solid var(--x-rule)}
 .recent-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--x-rule)}
 .recent-tabs button{position:relative;padding:7px 3px;border:0;background:transparent;color:var(--x-muted);font:inherit;font-size:10px;font-weight:650;cursor:pointer}
@@ -118,25 +141,31 @@ a{color:var(--social-color);text-decoration:none}a:hover{text-decoration:underli
 .card[data-provider=instagram] .open{border-color:#aa93fa45;background:#af98ff1a;color:#e1d5ff}
 .card[data-provider=instagram] .open:hover{background:#af98ff33;text-decoration:none}
 .card:is([data-provider=x],[data-provider=instagram]) .open svg{width:11px;height:11px;fill:currentColor}
+.card[data-provider=tiktok] .open{display:flex;justify-content:center;padding:7px 10px;border:0;border-radius:4px;background:#cf2048;color:white;font-weight:700}
+.card[data-provider=tiktok] .open:hover{background:#b51b3e;text-decoration:none}
+.card[data-provider=youtube] .open{display:inline-flex;align-items:center;gap:5px;flex:none;margin:0;padding:6px 9px;border:0;border-radius:999px;background:#272727;color:#f1f1f1;font-weight:700;white-space:nowrap}
+.card[data-provider=youtube] .open:hover{background:#3f3f3f;text-decoration:none}
+.card[data-provider=youtube] .open svg{width:13px;height:13px;fill:#ff0033}
 .card[data-provider=x] :is(a,.retry):focus-visible{outline-color:var(--x-blue)}
 .status,.uploads-note{margin:9px 0 0;color:#8b8b9f;font-size:10px}.retry{margin-top:8px;padding:4px 8px;border:1px solid #ffffff18;border-radius:5px;background:#ffffff05;color:#c6c6d6;font:inherit;font-size:10px;cursor:pointer}.retry:disabled{opacity:.5}.card[aria-busy=true] .avatar{opacity:.5}
 .tip{position:absolute;bottom:-4px;width:8px;height:8px;transform:rotate(45deg);background:#15151c;border-right:1px solid #ffffff1b;border-bottom:1px solid #ffffff1b;pointer-events:none}:host([data-placement=below]) .tip{top:-4px;bottom:auto;transform:rotate(225deg)}
 .card[data-provider=x] ~ .tip{background:#08090b;border-color:#2a2f36}
 .card[data-provider=instagram] ~ .tip{background:#15121a;border-color:#e4408b3b}
+.card[data-provider=tiktok] ~ .tip{background:#111113;border-color:#ffffff24}
+.card[data-provider=youtube] ~ .tip{background:#0f0f0f;border-color:#303030}
     `;
     const card=document.createElement('section');card.className='card';card.id='social-preview-card';card.dataset.provider=identity.label.toLowerCase();card.setAttribute('role','dialog');card.setAttribute('aria-label',`${identity.label} profile preview`);card.style.setProperty('--social-color',identity.color);
-    const heading=document.createElement('div');heading.className='identity';const avatar=document.createElement('span');avatar.className='avatar';avatar.setAttribute('aria-hidden','true');avatar.innerHTML=`<svg viewBox="0 0 24 24"><path d="${identity.path}"/></svg>`;
+    const heading=document.createElement('div');heading.className='identity';const avatar=document.createElement('span');avatar.className='avatar';avatar.setAttribute('aria-hidden','true');const brand=socialIcon(identity);avatar.append(brand.cloneNode(true));
     const words=document.createElement('div');words.className='words';
     const name=document.createElement('div');name.className='name';name.textContent=identity.display;const handle=document.createElement('div');handle.className='handle';words.append(name,handle);heading.append(avatar,words);
     const description=document.createElement('p');description.className='description';
     const stats=document.createElement('div');stats.className='stats';
     const cover=document.createElement('div');cover.className='cover';
-    const brand=avatar.firstElementChild.cloneNode(true);brand.setAttribute('aria-hidden','true');
     const open=link(identity.href);open.className='open';
     if(compactAccount){
       avatar.textContent=initials;
-      open.setAttribute('aria-label',`View full ${identity.label} profile`);
-      open.append(brand,isInstagram?'Profile':'View profile');heading.append(open);
+      open.setAttribute('aria-label',isYouTube?'View full YouTube channel':`View full ${identity.label} profile`);
+      open.append(brand,isYouTube?'View channel':isInstagram?'Profile':'View profile');heading.append(open);
     }else{
       const platform=document.createElement('div');platform.className='platform';platform.append(brand,identity.label);heading.append(platform);
       open.textContent=identity.label==='Discord'?'Open Discord community ↗':`View full ${identity.label} profile ↗`;

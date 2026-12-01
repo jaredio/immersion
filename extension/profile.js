@@ -12,7 +12,7 @@
     ['X',['x.com','twitter.com'],'#f1f1f5','M18.9 2H22l-6.8 7.8L23.2 22H17l-4.9-7.4L5.6 22H2.4l8.2-9.4L2 2h6.4l4.5 6.8zm-1.1 18h1.7L7.4 4H5.6z'],
     ['YouTube',['youtube.com','youtu.be'],'#ff4242','M23 7s-.2-2-1-2.8C21.2 3.4 20 3.4 20 3.4 17.2 3.2 12 3.2 12 3.2s-5.2 0-8 .2c0 0-1.2 0-2 .8C1.2 5 1 7 1 7s-.2 2.3-.2 4.5V14s.2 2 .9 2.8c.8.8 2.1.8 2.1.8 2.8.2 8.2.2 8.2.2s5.2 0 8-.2c0 0 1.2 0 2-.8.8-.8 1-2.8 1-2.8s.2-2.3.2-4.5S23 7 23 7M10 14V7l6 3.5z'],
     ['Discord',['discord.com','discord.gg'],'#8b91ff','M20 4a19 19 0 0 0-5-1l-.6 1.2a18 18 0 0 0-4.8 0L9 3a19 19 0 0 0-5 1C1 8 0 12 1 17a20 20 0 0 0 6 3l1.3-2-2-1a13 13 0 0 0 11.4 0l-2 1 1.3 2a20 20 0 0 0 6-3c1-5 0-9-3-13M8 14c-1 0-1.8-1-1.8-2.2S7 9.6 8 9.6s1.8 1 1.8 2.2S9 14 8 14m8 0c-1 0-1.8-1-1.8-2.2s.8-2.2 1.8-2.2 1.8 1 1.8 2.2S17 14 16 14'],
-    ['TikTok',['tiktok.com'],'#25f4ee','M15 2h3c.2 2.5 1.6 4 4 4.5V10a10 10 0 0 1-4-1.3V17a6 6 0 1 1-6-6v3a3 3 0 1 0 3 3z'],
+    ['TikTok',['tiktok.com'],'#f5f5f7','M13.2 2.3h3.5a5.2 5.2 0 0 0 4.7 4.8v3.4a8.6 8.6 0 0 1-4.7-1.5v6.5a6.3 6.3 0 1 1-6.3-6.3c.4 0 .8 0 1.2.1v3.5a2.9 2.9 0 1 0 1.6 2.6z'],
     ['Facebook',['facebook.com','fb.com'],'#4599ff','M14 22v-9h3l.5-4H14V7c0-1 .4-2 2-2h2V1.5A25 25 0 0 0 15 1c-3 0-5 2-5 5v3H7v4h3v9z'],
     ['Twitch',['twitch.tv'],'#b78aff','M3 1 1 5v16h6v3h3l3-3h5l4-4V1zm18 14-3 3h-5l-3 3v-3H5V4h16zM17 7h-2v6h2zm-5 0h-2v6h2z']
   ];
@@ -27,6 +27,19 @@
     if(reserved.includes(handle.toLowerCase())||!/^[-\p{L}\p{N}_.]{1,100}$/u.test(handle))handle='';
     return {label,color,path,handle,display:handle?(label==='Discord'?`discord.gg/${handle}`:`@${handle}`):label,href:address.href};
   }
+  function socialIcon({label,path}){
+    const namespace='http://www.w3.org/2000/svg';
+    const svg=document.createElementNS(namespace,'svg');
+    svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+    const mark=document.createElementNS(namespace,'path');mark.setAttribute('d',path);
+    if(label==='YouTube')mark.setAttribute('transform','translate(0 1.5)');
+    if(label==='TikTok'){
+      for(const [color,offset] of [['#25f4ee','-.75 -.5'],['#fe2c55','.75 .5']]){
+        const layer=mark.cloneNode();layer.setAttribute('fill',color);layer.setAttribute('transform',`translate(${offset})`);svg.append(layer);
+      }
+    }
+    svg.append(mark);return svg;
+  }
   let previewTimer=0,previewRequest=0;
   function cancelPending(){
     clearTimeout(previewTimer);
@@ -36,8 +49,13 @@
     for(const anchor of root.querySelectorAll('a[href]')){
       if(anchor.dataset.socialPlatform||anchor.querySelector('img'))continue;
       const identity=socialIdentity(anchor.href);if(!identity)continue;
-      const {label,color,path}=identity;anchor.dataset.socialPlatform=label;anchor.classList.add('profile-social-link');anchor.style.setProperty('--social-color',color);anchor.removeAttribute('title');anchor.setAttribute('aria-label',`${label}: ${identity.display}`);
-      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');const shape=document.createElementNS(svg.namespaceURI,'path');shape.setAttribute('d',path);svg.append(shape);const text=document.createElement('span');text.textContent=identity.display;anchor.replaceChildren(svg,text);
+      const {label,color}=identity;anchor.dataset.socialPlatform=label;anchor.classList.add('profile-social-link');anchor.style.setProperty('--social-color',color);anchor.removeAttribute('title');anchor.setAttribute('aria-label',`${label}: ${identity.display}`);
+      const text=document.createElement('span');text.className='profile-social-account';text.textContent=identity.display;
+      const copy=document.createElement('span');copy.className='profile-social-copy';
+      if(anchor.closest('.profile-socials')&&identity.display!==label){
+        const name=document.createElement('span');name.className='profile-social-name';name.textContent=label;copy.append(name);
+      }
+      copy.append(text);anchor.replaceChildren(socialIcon(identity),copy);
       let point=null;const remember=event=>{point={x:event.clientX,y:event.clientY};};
       const leave=()=>{cancelPending();globalThis.KickRefinedProfilePreview?.deferHide();};
       const schedule=event=>{
@@ -113,5 +131,5 @@
       else{list=null;if(!paragraph){paragraph=document.createElement('p');parent.append(paragraph);}else paragraph.append(document.createElement('br'));inline(paragraph,line);}
     }
   }
-  globalThis.KickRefinedProfile=Object.freeze({formatted,image,link,url,decorateSocials,socialIdentity});
+  globalThis.KickRefinedProfile=Object.freeze({formatted,image,link,url,decorateSocials,socialIdentity,socialIcon});
 })();
