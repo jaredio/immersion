@@ -1,26 +1,28 @@
-/* Reversible offline surfaces. Kick keeps its banner, controls and category links. */
+/* Reversible styling for offline profiles and their native category links. */
 (() => {
   const categorySelector='[data-testid="category-card-root"]';
   const text=node=>node?.textContent.replace(/\s+/g,' ').trim().toLowerCase()||'';
-  function banner(main,slug,title,header,confirmedOffline){
+  function banners(main,slug,title,header,confirmedOffline){
+    const found=new Set();
     const labels=new Set([`${slug} is offline`,`${title.toLowerCase()} is offline`]);
     for(const label of main.querySelectorAll('p,h1,h2,h3,[data-testid*="offline"]')){
       if(!labels.has(text(label))||label.closest('aside,#channel-chatroom,[data-index]'))continue;
       const copy=label.parentElement;
       for(let node=copy?.parentElement;node&&node!==main&&!node.contains(header);node=node.parentElement){
-        if(node.querySelector(categorySelector))break;
-        if(node.querySelector('img[src*="/default-channel-banners/"]')||node.matches('[data-testid*="offline-banner"]'))return {node,copy,label};
+        if(node.querySelector(`${categorySelector},#channel-chatroom`))break;
+        if(node.querySelector('img[src*="/default-channel-banners/"]')||node.matches('[data-testid*="offline-banner"]')){found.add(node);break;}
       }
     }
     // Kick's compact mobile banner has no status text, only a decorative strip.
-    if(confirmedOffline)for(const image of main.querySelectorAll('img[src*="/default-channel-banners/"]')){
+    if(confirmedOffline||found.size)for(const image of main.querySelectorAll('img[src*="/default-channel-banners/"]')){
+      if([...found].some(node=>node.contains(image)))continue;
       for(let node=image.parentElement;node&&node!==main&&!node.contains(header);node=node.parentElement){
-        if(node.querySelector(categorySelector))break;
+        if(node.querySelector(`${categorySelector},#channel-chatroom`))break;
         const height=parseFloat(node.style.height);
-        if(node.classList.contains('relative')&&height>0&&height<=80)return {node,compact:true};
+        if(node.classList.contains('relative')&&height>0&&height<=80){found.add(node);break;}
       }
     }
-    return null;
+    return found;
   }
   function create(){
     const saved=new Map();
@@ -38,18 +40,13 @@
     function clear(){reconcile(new Map());}
     function refresh({main,slug,title=slug,header,live,nativeLive}={}){
       if(!main||!slug||nativeLive==='live'){clear();return false;}
-      const found=banner(main,slug,title,header,live==='offline');
-      if(!found&&live!=='offline'){clear();return false;}
+      const found=banners(main,slug,title,header,live==='offline');
+      if(!found.size&&live!=='offline'){clear();return false;}
       globalThis.KickRefinedDiscovery?.loadStyle();
       const wanted=new Map();
       const mark=(node,name,value='')=>{if(!node)return;if(!wanted.has(node))wanted.set(node,new Map());wanted.get(node).set(name,value);};
       mark(main,'data-kr-channel-offline');
-      if(found){
-        mark(found.node,'data-kr-offline-banner');mark(found.copy,'data-kr-offline-copy');mark(found.label,'data-kr-offline-title');
-        if(found.compact)mark(found.node,'data-kr-offline-compact');
-        for(const child of found.copy?.children||[])if(text(child)==='offline')mark(child,'data-kr-offline-status');
-        for(const child of found.node.children)if(!child.contains(found.copy)&&child.querySelector('img[src*="/default-channel-banners/"]')&&!child.querySelector('button,video,iframe'))mark(child,'data-kr-offline-art');
-      }
+      for(const banner of found)mark(banner,'data-kr-offline-banner');
       for(const heading of main.querySelectorAll('h2,h3')){
         if(!/^recently streamed categories$/i.test(text(heading)))continue;
         let section=heading.parentElement;

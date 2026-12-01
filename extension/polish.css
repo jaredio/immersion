@@ -256,6 +256,7 @@ html[data-kr-enabled="true"] #user-identity [class*="bg-surface-fg-decorative"] 
 }
 
 /* Owned channel browser replaces native collection presentation reversibly. */
+html[data-kr-enabled="true"] [data-kr-offline-banner] { display:none!important; }
 html[data-kr-enabled="true"] [data-kr-library-source] { display:none!important; }
 html[data-kr-enabled="true"] [data-kr-library-shell] { display:contents!important; }
 html[data-kr-enabled="true"] [data-kr-channel-about] { padding:22px!important;border:1px solid #ffffff0d;border-radius:14px;background:#121217;color:#b9b9c8;line-height:1.75; }

@@ -15,8 +15,6 @@
     .channel-panel .channel-name{font-size:15px;font-weight:650;letter-spacing:-.015em;white-space:normal;color:#f2f2f7}
     .channel-panel[data-live=offline] .channel-avatar{box-shadow:0 0 0 4px #ffffff03;border:1px solid #ffffff16}
     .channel-panel[data-live=offline] .channel-name{font-size:18px;letter-spacing:-.025em}
-    .channel-panel .channel-offline-state{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border:1px solid #ffffff10;border-radius:6px;background:#ffffff04;color:#9797a8;font-size:10px;font-weight:550;line-height:1.4}
-    .channel-panel .channel-offline-state::before{content:'';width:5px;height:5px;flex:none;border-radius:50%;background:#77778b}
     .channel-panel[data-live=offline] .channel-title{font-size:14px;color:#9d9daf}
     .channel-panel .channel-title[hidden]{display:none}
     .channel-panel .channel-name-button{display:inline-flex;align-items:center;gap:7px;padding:0;border:0;background:transparent;color:inherit;min-width:0;text-align:left}
@@ -221,7 +219,6 @@
       const label=document.createElement('strong');label.className='channel-name';label.textContent=info.title||channel;name.append(label);
       if(info.verified)name.append(verificationBadge(info.verified instanceof Element?info.verified:verifiedVisual));
       nameLine.append(name);
-      if(info.live==='offline'){const status=document.createElement('span');status.className='channel-offline-state';status.textContent='Offline';nameLine.append(status);}
       for(const badge of info.badges||[]){
         const target=badge.matches('button,a')?badge:badge.querySelector('button,a');let label=bounded((target||badge).textContent).replace(/\s+/g,' ');if(!label)continue;const ranking=/^#\d+/.test(label);if(ranking)label=label.replace(/^(#\d+)\s*/,'$1 ').replace(/([a-z])([A-Z])/g,'$1 $2');
         const wrapper=document.createElement(target?'button':'span');wrapper.className='channel-badge';wrapper.title=label;wrapper.setAttribute('aria-label',label);if(target){wrapper.type='button';wrapper.disabled=target.disabled||target.getAttribute('aria-disabled')==='true';wrapper.addEventListener('click',()=>target.isConnected&&invoke(target,wrapper));}

@@ -165,11 +165,20 @@ try{
  for(const view of ['Grid','List']){
   await library.getByRole('button',{name:view,exact:true}).click();
   assert.equal(await library.locator('.pin-badge').textContent(),'Pinned');
+  const cornerPin=library.locator('.thumb .thumb-pin');
+  assert.equal(await cornerPin.count(),1);
+  assert.equal(await cornerPin.isVisible(),true);
+  assert.equal(await cornerPin.getAttribute('aria-hidden'),'true');
+  assert.equal(await cornerPin.evaluate(icon=>{
+   const thumb=icon.parentElement.getBoundingClientRect(),pin=icon.getBoundingClientRect();
+   return pin.left-thumb.left<12&&pin.top-thumb.top<12&&getComputedStyle(icon).pointerEvents==='none';
+  }),true);
   const thumbnails=await library.locator('.items .thumb img').all();
   assert.deepEqual(await Promise.all(thumbnails.map(node=>node.getAttribute('src'))),[vodThumbnail(pinnedVOD),vodThumbnail(recentVOD)]);
  }
  await library.getByRole('searchbox',{name:'Find a video',exact:true}).fill('Public recording');
  assert.equal(await library.locator('.pin-badge').count(),0,'pinned recordings still respect the search filter');
+ assert.equal(await library.locator('.thumb-pin').count(),0);
  assert.equal(await library.getByRole('heading',{name:'Videos',exact:true}).count(),0);
  assert.equal(await library.getByText(/of \d+ loaded/).count(),0);
  await library.getByRole('link',{name:'About',exact:true}).click();
