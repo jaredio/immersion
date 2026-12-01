@@ -30,6 +30,12 @@ try{
  const parsed=await page.evaluate(async()=>{const card=document.createElement('article');card.innerHTML='<a href="https://kick.com/nickwhite?clip=clip_00000000000000000000000000"><img><span title="a date"></span><span title="1200">1.2K</span><div>0:40</div></a><h3></h3><p>IRL \u00b7 13 hours ago</p>';card.querySelector('h3').textContent='<img onerror=bad()> Public title';Object.defineProperty(card.querySelector('img'),'src',{value:'https://kick.com/_next/image?url=thumb',configurable:true});const first=KickRefinedChannelLibrary.read(card,'nickwhite');await new Promise(resolve=>setTimeout(resolve,20));const second=KickRefinedChannelLibrary.read(card,'nickwhite');for(const link of card.querySelectorAll('a'))link.href='https://evil.test/video';return {type:first.type,image:first.image,views:first.views,duration:first.duration,date:first.date,title:first.title,stable:first.created===second.created,rejected:KickRefinedChannelLibrary.read(card,'nickwhite')===null};});assert.deepEqual(parsed,{type:'clip',image:'https://kick.com/_next/image?url=thumb',views:1200,duration:40,date:'13 hours ago',title:'<img onerror=bad()> Public title',stable:true,rejected:true});
  for(const image of await page.locator('#kr-channel-library .rail .thumb img').all()){await image.evaluate(image=>image.decode());assert.ok((await image.getAttribute('src')).endsWith('/clip-thumb.svg'),'clip thumbnails come from the preview button, not the avatar');}assert.equal(await page.locator('#kr-channel-library .rail .thumb img').count(),3);
  const header=page.locator('#kr-channel-root');await header.locator('.channel-title').waitFor();
+ const panelSurface=()=>header.locator('.channel-panel').evaluate(panel=>{
+  const sidebar=document.createElement('aside');sidebar.id='sidebar-wrapper';sidebar.hidden=true;document.body.append(sidebar);
+  const style=getComputedStyle(panel),matches=style.backgroundImage==='none'&&style.backgroundColor===getComputedStyle(sidebar).backgroundColor;
+  sidebar.remove();return matches;
+ });
+ assert.equal(await panelSurface(),true,'the collapsed title bar uses the sidebar surface');
  assert.equal(await page.locator('#profile-header').isVisible(),false,'profile identity is consolidated');assert.equal(await page.locator('#stream-header').isVisible(),false);assert.equal(await page.locator('#kr-channel-root').count(),1);
  await header.getByRole('button',{name:'Subscribe',exact:true}).click();assert.ok((await page.evaluate(()=>nativeActionCalls)).includes('Subscribe'),'missing subscription action forwards to the native profile header');
  await header.getByRole('button',{name:'Follow',exact:true}).click();assert.equal(await header.locator('[data-kind=follow]').getAttribute('aria-pressed'),'true');
@@ -145,6 +151,8 @@ try{
  assert.deepEqual(requests,[]);
  await header.locator('.channel-name-button').click();
  await header.locator('#kr-channel-library .feature .title').waitFor();
+ assert.equal(await panelSurface(),true,'the expanded profile uses the same flat sidebar surface');
+ assert.equal(await header.locator('.channel-profile-region').evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)');
  await library.getByRole('link',{name:'Clips',exact:true}).click();
  await library.getByRole('link',{name:'Newest result',exact:true}).waitFor();
  assert.equal(await library.getByRole('heading',{name:'Clips',exact:true}).count(),0);
