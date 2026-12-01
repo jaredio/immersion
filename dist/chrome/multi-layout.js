@@ -8,13 +8,17 @@
       if(!main) return null;
       let player=anchor||null;
       while(player && player.parentElement!==main) player=player.parentElement;
-      const chat=slug && [...document.querySelectorAll('#channel-chatroom')].find(el=>el.getBoundingClientRect().width>40);
+      return {slug,path:location.pathname,main,player,...findChat(main,slug)};
+    }
+    function findChat(main,slug,previousBranch) {
+      const rooms=slug?[...document.querySelectorAll('#channel-chatroom')]:[];
+      const chat=rooms.find(el=>el.getBoundingClientRect().width>40)||rooms.find(el=>previousBranch?.contains(el));
       let branch=chat||null;
       if(chat) {
         let common=main.parentElement; while(common && !common.contains(chat)) common=common.parentElement;
         if(common) while(branch.parentElement!==common) branch=branch.parentElement;
       }
-      return {slug,path:location.pathname,main,player,chat,branch};
+      return {chat,branch};
     }
 
   function streamDropPreview(duplicate,full){
@@ -98,5 +102,5 @@
       templateRows:Array(count).fill(`${singleSideHeight===null?rowHeight:Math.max(mainHeight,singleSideHeight)}px`).join(' '),
       featured:{column:`1 / ${line(split)}`,row:`1 / span ${count}`},rail:positions};
   }
-  globalThis.KickRefinedMultiLayout=Object.freeze({findContext,createStyles,createScheduler,focusPlan,streamDropPreview});
+  globalThis.KickRefinedMultiLayout=Object.freeze({findContext,findChat,createStyles,createScheduler,focusPlan,streamDropPreview});
 })();

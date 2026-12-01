@@ -53,7 +53,10 @@ try{
     });
     await child.locator('[data-testid="video-player-fullscreen"]').click();
    }else await fullscreen.click();
-   await page.waitForFunction(()=>!!document.getElementById('kr-multi-root')?.shadowRoot.fullscreenElement);
+   await page.waitForFunction(()=>!!document.getElementById('kr-multi-root')?.shadowRoot.fullscreenElement).catch(async error=>{
+    const geometry=await pane.locator('iframe').evaluate(node=>({width:node.clientWidth,height:node.clientHeight,transform:getComputedStyle(node).transform}));
+    throw new Error(`Fullscreen did not open in ${mode}/${layout}, cycle ${cycle}: ${JSON.stringify(geometry)}`,{cause:error});
+   });
    assert.deepEqual(await child.evaluate(()=>({width:innerWidth,height:innerHeight})),viewport,'fullscreen never resizes the embedded page');
    await child.waitForFunction(()=>document.documentElement.dataset.krViewportLocked==='true'&&Number(document.documentElement.style.getPropertyValue('--kr-fullscreen-scale'))>1);
    const physicalWidth=await child.locator('[data-kr-action="fullscreen"]').evaluate(node=>node.getBoundingClientRect().width*Number(document.documentElement.style.getPropertyValue('--kr-fullscreen-scale')));

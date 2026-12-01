@@ -5,7 +5,7 @@
   const pageChannel=()=>globalThis.KickRefinedChannelPage?.routeSlug()||channelSlug(location.pathname,location.origin);
   function create({ getChannels, onKeydown, support, channelPanel, onWatchProfileVideo, onPreviewProfileClip, onPopoutProfileMedia, onDragProfileMedia }) {
     globalThis.KickRefinedPerf?.count('workspace.creations');
-    const {host,shadow,panel,directory,toolbarToggle,stage,gridElement,divider,sizing,$,decorate} =
+    const {host,shadow,panel,directory,toolbarToggle,stage,gridElement,divider,sizing,stylesReady,$,decorate} =
       KickRefinedMultiView.create({onKeydown,onPosition:schedulePosition});
     let accentKey=null,accentValue='',appliedVisualKey='';
     function playerAccent(){const key=document.documentElement.dataset.krAccent||'mint';if(key!==accentKey){accentKey=key;accentValue=getComputedStyle(document.documentElement).getPropertyValue('--kr-accent').trim();}return accentValue;}
@@ -25,7 +25,7 @@
     function chatChannels(){return [...new Set([...state.channels,...(clipTiles.size&&retainedChat?[retainedChat]:[])])];}
     function discardClips(){for(const [key,tile]of clipTiles){tile.scope.dispose();audio.delete(key);}clipTiles.clear();clipFocus='';clipReturn=null;retainedChat='';}
     let nativeStatusFrame=0,listeningVolume=1,savedVolume=false;
-    const hiddenInfo=new Map();let mainMarker=null,resizing=null,resizeOwner=divider;
+    const hiddenInfo=new Map();let mainMarker=null,resizing=null,resizeOwner=divider,resizeGrid=null;
     const nativeOverlaySelector='#user-identity,[role="dialog"],[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[data-radix-portal],[data-floating-ui-portal]';
     const metadata=KickRefinedMultiMetadata.create({
       support,isWanted:slug=>active&&state.channels.includes(slug),
@@ -128,7 +128,8 @@
     function positionNative() {
       fullscreen.refresh();
       globalThis.KickRefinedPerf?.count('layout.passes');let railStyles=null;
-      if(active&&railDirty){
+      const layoutChanged=active&&railDirty;
+      if(layoutChanged){
         railDirty=false;
         // Align the side rail with the main player, then balance overflow rows.
         const grid=$('#multi-grid'),all=new Map([...tiles,...clipTiles]),rail=[...all.values()].filter(tile=>tile.slug!==focusKey()),featured=all.get(focusKey());
@@ -146,6 +147,16 @@
         chatBox={left:`${r.left-p.left+context.chat.parentElement.scrollLeft}px`,top:`${r.top-p.top+context.chat.parentElement.scrollTop}px`,width:`${r.width}px`,height:`${r.height}px`};
       }
       const mounted=active&&native&&context?.player?.isConnected,tile=mounted?tiles.get(context.slug):null,show=!!tile;
+      const frameScales=[];
+      if(layoutChanged)for(const tile of tiles.values())if(tile.frameViewport&&tile.frame){
+        const {width,height}=tile.frameViewport,box=tile.player.getBoundingClientRect();
+        const scale=Math.min(box.width/width,box.height/height);
+        if(scale>0){
+          const matches=Math.abs(box.width-width)<1&&Math.abs(box.height-height)<1;
+          const transform=matches?'none':`translate(${(box.width-width*scale)/2}px, ${(box.height-height*scale)/2}px) scale(${scale})`;
+          frameScales.push([tile.frame,transform]);
+        }
+      }
       if(show){
         const target=tile.player.getBoundingClientRect(),main=context.main.getBoundingClientRect();
         if(target.width&&target.height)playerBox={left:`${target.left-main.left+context.main.scrollLeft-context.main.clientLeft}px`,top:`${target.top-main.top+context.main.scrollTop-context.main.clientTop}px`,width:`${target.width}px`,height:`${target.height}px`};
@@ -165,9 +176,10 @@
         if(changed)schedulePosition();
       }
       if(show)syncNativeChrome(tile);
+      for(const [frame,transform]of frameScales)css(frame,'--multi-frame-transform',transform);
       if(chatBox)for(const [key,value]of Object.entries(chatBox))if(chat.overlay.style[key]!==value)chat.overlay.style[key]=value;
       if(!mounted)return;
-      style(context.player,'pointer-events',show&&!resizing?'auto':'none');
+      style(context.player,'pointer-events',show&&resizing===null?'auto':'none');
       if(!playerBox) { style(context.player,'visibility','hidden'); return; }
       for(const [key,value]of Object.entries(playerBox))style(context.player,key,value);
       style(context.player,'visibility','visible');
@@ -267,7 +279,11 @@
       }
       schedulePosition();
     }
-    function beginResize(element,event){if(event.button!==0)return false;finishResize();event.preventDefault();resizing=event.pointerId;resizeOwner=element;element.setPointerCapture(event.pointerId);stage.dataset.resizing='true';schedulePosition();return true;}
+    function beginResize(element,event){if(event.button!==0)return false;finishResize();const box=gridElement.getBoundingClientRect();if(!box.width)return false;event.preventDefault();resizing=event.pointerId;resizeOwner=element;resizeGrid=box;element.setPointerCapture(event.pointerId);stage.dataset.resizing='true';schedulePosition();return true;}
+    function resizeFeatured(percent){
+      const size=Math.max(45,Math.min(80,Math.round(percent)));
+      if(state.focusSize!==size){state.focusSize=size;applySizing();}
+    }
     function syncAudio() {
       appliedVisualKey=`${document.documentElement.dataset.krAccent}:${globalThis.KickRefinedPerf?.enabled}`;
       if(!audio.has(context?.slug))nativeGestureUntil=0;
@@ -282,7 +298,7 @@
       if(context?.player&&!state.channels.includes(context.slug)) { const video=nativeVideo(); if(video&&!video.muted)video.muted=true; }
       updateAudioLabel();
     }
-    const streamPlayers=KickRefinedMultiStreamPlayer.create({startup,bus:playerBus,resize,isNative,isCurrent:tile=>active&&tiles.get(tile.slug)===tile,getMode:tile=>(state.playerModes[tile.slug]||state.playerMode)==='full'&&!tile.embedFallback?'full':'embed',priority:slug=>slug===focusKey()||audio.has(slug)?0:1,command,isMuted:slug=>!audio.has(slug),onRemount:()=>syncAudio(),onState:updateControls});
+    const streamPlayers=KickRefinedMultiStreamPlayer.create({startup,bus:playerBus,resize,stylesReady,isNative,isCurrent:tile=>active&&tiles.get(tile.slug)===tile,getMode:tile=>(state.playerModes[tile.slug]||state.playerMode)==='full'&&!tile.embedFallback?'full':'embed',priority:slug=>slug===focusKey()||audio.has(slug)?0:1,command,isMuted:slug=>!audio.has(slug),onRemount:()=>syncAudio(),onState:updateControls});
     const dropPlayerFrame=tile=>streamPlayers.drop(tile);
     const mountPlayer=tile=>{if(!tile.suspended)streamPlayers.mount(tile);};
     const viewportTiles=new Map();
@@ -312,11 +328,12 @@
       mountPlayer(tile);
     }
     function maySuspend(tile){
-      return state.suspendOffscreen&&tile.offscreen&&!tile.keepLoaded&&!audio.has(tile.slug)&&
+      return resizing===null&&state.suspendOffscreen&&tile.offscreen&&!tile.keepLoaded&&!audio.has(tile.slug)&&
         !tile.viewportLocked&&!(state.layout==='focus'&&focusKey()===tile.slug)&&
         !tile.card.contains(shadow.activeElement);
     }
     function syncPlayerViewport(tile){
+      if(resizing!==null){clearTimeout(tile.suspendTimer);tile.suspendTimer=0;return;}
       if(!maySuspend(tile)){
         clearTimeout(tile.suspendTimer);tile.suspendTimer=0;
         resumePlayer(tile);
@@ -374,9 +391,11 @@
       tile.scope.listen(edge,'pointerdown',event=>{if(beginResize(edge,event)){dragWidth=card.getBoundingClientRect().width;dragStart=event.clientX;}});
       tile.scope.listen(edge,'pointermove',event=>{
         if(resizing!==event.pointerId||resizeOwner!==edge)return;
-        const width=gridElement.getBoundingClientRect().width,desired=dragWidth+event.clientX-dragStart;
-        if(state.layout==='focus'){state.focusSize=Math.max(45,Math.min(80,Math.round((slug===focusKey()?desired:width-desired)/width*100)));applySizing();}
-        else {state.layout='grid';gridElement.dataset.layout='grid';stage.dataset.layout='grid';$('#multi-layout').value='grid';state.sizes[slug]=Math.max(2,Math.min(6,Math.round(desired/width*6)));applyTileSizes();}
+        const {width}=resizeGrid,desired=dragWidth+event.clientX-dragStart;
+        if(state.layout==='focus'){resizeFeatured((slug===focusKey()?desired:width-desired)/width*100);return;}
+        const span=Math.max(2,Math.min(6,Math.round(desired/width*6)));
+        if(state.layout==='grid'&&span===Number(card.dataset.span))return;
+        state.layout='grid';gridElement.dataset.layout='grid';stage.dataset.layout='grid';$('#multi-layout').value='grid';state.sizes[slug]=span;applyTileSizes();
       });
       for(const type of ['pointerup','pointercancel','lostpointercapture'])tile.scope.listen(edge,type,finishResize);
       const edgeKey=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();if(state.layout==='focus'){state.focusSize=event.key==='Home'?45:event.key==='End'?80:Math.max(45,Math.min(80,state.focusSize+(event.key==='ArrowRight'?2:-2)));applySizing();}else{state.layout='grid';state.sizes[slug]=event.key==='Home'?2:event.key==='End'?6:Math.max(2,Math.min(6,(Number(card.dataset.span)||3)+(event.key==='ArrowRight'?1:-1)));render();}persist();};
@@ -453,11 +472,18 @@
       const pathChanged=context.path!==location.pathname;
       const routeSlug=globalThis.KickRefinedChannelPage?.routeSlug;
       const sameProfile=pathChanged&&!!context.slug&&routeSlug?.(context.path)===context.slug&&routeSlug?.()===context.slug;
-      if(!host.isConnected||context.player&&!context.player.isConnected||context.chat&&!context.chat.isConnected||pathChanged&&!sameProfile){close({restorePlayback:false});return;}
+      if(!host.isConnected||context.player&&!context.player.isConnected||pathChanged&&!sameProfile){close({restorePlayback:false});return;}
       if(sameProfile){context.path=location.pathname;if(document.title!==multiTitle)singleTitle=document.title;updateTabTitle();}
       if(appliedVisualKey!==`${document.documentElement.dataset.krAccent}:${globalThis.KickRefinedPerf?.enabled}`)syncAudio();
       if(channelPanel&&channelDirectory.version!==channelPanel.version)channelDirectory.render();
-      pruneStyles();hideChannelInfo();if(!chat.pickerConnected)chat.syncPicker();schedulePosition();
+      pruneStyles();hideChannelInfo();
+      if(!context.chat?.isConnected&&(context.chat||document.getElementById('channel-chatroom'))){
+        const next=KickRefinedMultiLayout.findChat(context.main,context.slug,context.branch);
+        if(next.chat!==context.chat){
+          chat.reset();Object.assign(context,next);chat.render();
+        }
+      }
+      if(!chat.pickerConnected)chat.syncPicker();schedulePosition();
     }
     function receivePlayerStatus(tile,data){
       const slug=tile.slug;
@@ -488,10 +514,10 @@
       beginResize(divider,event);
     });
     lifetime.listen(divider,'pointermove',event=>{
-      if(resizing!==event.pointerId||resizeOwner!==divider)return;const rect=gridElement.getBoundingClientRect();
-      state.focusSize=Math.max(45,Math.min(80,Math.round((event.clientX-rect.left)/rect.width*100)));applySizing();
+      if(resizing!==event.pointerId||resizeOwner!==divider)return;
+      resizeFeatured((event.clientX-resizeGrid.left)/resizeGrid.width*100);
     });
-    function finishResize(){if(resizing===null)return;const pointer=resizing;resizing=null;delete stage.dataset.resizing;if(resizeOwner.hasPointerCapture(pointer))resizeOwner.releasePointerCapture(pointer);persist();schedulePosition();}
+    function finishResize(){if(resizing===null)return;const pointer=resizing;resizing=resizeGrid=null;delete stage.dataset.resizing;if(resizeOwner.hasPointerCapture(pointer))resizeOwner.releasePointerCapture(pointer);for(const tile of viewportTiles.values())syncPlayerViewport(tile);persist();schedulePosition();}
     for(const type of ['pointerup','pointercancel','lostpointercapture'])lifetime.listen(divider,type,finishResize);
     lifetime.listen(divider,'dblclick',()=>{state.focusSize=74;applySizing();persist();});
     const dividerKey=event=>{const step=event.shiftKey?5:1;if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();state.focusSize=event.key==='Home'?45:event.key==='End'?80:Math.max(45,Math.min(80,state.focusSize+(event.key==='ArrowRight'?step:-step)));applySizing();persist();}};

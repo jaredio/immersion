@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 test('queued fallback preserves a pending pause and cancels the old mount without retaining resources',async()=>{
   const root={activeElement:null};
   class Node extends EventTarget{
-    constructor(){super();this.dataset={};this.children=[];}
+    constructor(){super();this.dataset={};this.children=[];this.style={setProperty(){}};}
     setAttribute(){}
     append(...children){for(const child of children){child.parent=this;this.children.push(child);}}
     replaceChildren(...children){for(const child of this.children)child.parent=null;this.children=[];this.append(...children);}
@@ -21,7 +21,7 @@ test('queued fallback preserves a pending pause and cancels the old mount withou
   const tile={slug:'waiting',card:new Node(),player:new Node(),scope:context.KickRefinedLifetime.create(),lifecycle:context.KickRefinedPlayerState.create(),pendingAction:'pause',playing:false,everLoaded:false};
   const service=context.KickRefinedMultiStreamPlayer.create({
     startup:{enqueue:job=>{jobs.push(job);return job;},cancel:job=>{if(job)canceled.push(job);},complete(){}},
-    bus:{attach(){},detach(){}},resize:{observe(){}},isNative:()=>false,isCurrent:()=>true,
+    bus:{attach(){},detach(){}},resize:{observe(){},unobserve(){}},isNative:()=>false,isCurrent:()=>true,
     getMode:tile=>tile.embedFallback?'embed':'full',priority:()=>1,command(){},isMuted:()=>true,onRemount(){},onState(){}
   });
   service.mount(tile);assert.equal(tile.lifecycle.phase,'queued');assert.equal(tile.frame,undefined);

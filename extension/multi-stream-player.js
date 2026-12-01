@@ -1,6 +1,6 @@
 /* Each iframe mount owns its bus registration, startup slot and UI handlers. */
 (() => {
-  function create({startup,bus,resize,isNative,isCurrent,getMode,priority,command,isMuted,onRemount,onState}) {
+  function create({startup,bus,resize,stylesReady,isNative,isCurrent,getMode,priority,command,isMuted,onRemount,onState}) {
     function publish(tile){tile.card.dataset.playerState=tile.lifecycle.phase;onState(tile);}
     function drop(tile){
       tile.mountScope?.dispose();tile.mountScope=null;tile.lifecycle.reset();tile.lastSettings='';
@@ -20,6 +20,10 @@
       drop(tile);tile.frameMode=mode;tile.card.dataset.playerMode=tile.embedFallback?'embed-fallback':mode;
       const scope=tile.mountScope=tile.scope.child(),token=tile.lifecycle.begin(mode,{queued:mode==='full',retrying});
       scope.defer(()=>{startup.cancel(tile.startJob);tile.startJob=null;bus.detach(tile);tile.frame?.remove();tile.loading?.remove();tile.frame=null;tile.loading=tile.retry=tile.loadMessage=null;tile.frameOrigin='';});
+      if(mode==='full'){
+        resize.observe(tile.player);
+        scope.defer(()=>{resize.unobserve(tile.player);tile.frameViewport=null;});
+      }
       const loading=document.createElement('div');loading.className='multi-player-loading';loading.hidden=mode!=='full';
       const message=document.createElement('p');message.setAttribute('role','status');message.textContent='Waiting for a full-player startup slot...';
       const fallback=document.createElement('button');fallback.type='button';fallback.textContent='Use standard embed';fallback.setAttribute('aria-label',`Use embed for ${slug}`);
@@ -28,9 +32,16 @@
       scope.listen(fallback,'click',()=>remount(true));scope.listen(retry,'click',()=>remount(false));
       loading.append(message,fallback,retry);Object.assign(tile,{loading,loadMessage:message,retry});tile.player.replaceChildren(loading);
       const start=scope.guard(()=>{
-        if(!isCurrent(tile))return;
-        tile.lifecycle.start(token);publish(tile);
+        if(!isCurrent(tile)||!tile.lifecycle.start(token))return;
+        publish(tile);
         const frame=document.createElement('iframe');frame.name=`kick-refined${mode==='full'?'-full':''}:${slug}`;frame.title=`${slug} ${mode==='full'?'full player':'stream'}`;
+        if(mode==='full'){
+          // Changing a full Kick page's viewport can replace the player at a breakpoint.
+          const width=tile.player.clientWidth||640,height=tile.player.clientHeight||Math.round(width*9/16);
+          tile.frameViewport={width,height};frame.dataset.fixedViewport='';
+          frame.style.setProperty('--multi-frame-width',`${width}px`);
+          frame.style.setProperty('--multi-frame-height',`${height}px`);
+        }
         frame.allow='autoplay; fullscreen; picture-in-picture';frame.allowFullscreen=true;frame.referrerPolicy='strict-origin-when-cross-origin';
         tile.frameOrigin=mode==='full'?location.origin:'https://player.kick.com';
         frame.src=mode==='full'?`${location.origin}/${encodeURIComponent(slug)}?immersion-frame=full`:`https://player.kick.com/${encodeURIComponent(slug)}?autoplay=true&muted=true`;
@@ -41,7 +52,8 @@
         if(mode==='full'&&!tile.pendingAction)tile.pendingAction=tile.playing||!tile.everLoaded?'play':'pause';
       });
       if(mode==='full'){
-        tile.startJob=startup.enqueue({priority:priority(slug),start,onTimeout:scope.guard(job=>{if(tile.startJob===job){tile.startJob=null;failed(tile,'The full player is taking longer than expected. You can retry or use an embed.',token);}})});
+        const startWhenStyled=stylesReady?job=>{void stylesReady.then(()=>{if(job.state==='running')start();});}:start;
+        tile.startJob=startup.enqueue({priority:priority(slug),start:startWhenStyled,onTimeout:scope.guard(job=>{if(tile.startJob===job){tile.startJob=null;failed(tile,'The full player is taking longer than expected. You can retry or use an embed.',token);}})});
       }else start();
       publish(tile);
     }

@@ -80,6 +80,15 @@ try{
  await alpha.evaluate(()=>{const video=document.querySelector('video');video.muted=false;});await alpha.waitForFunction(()=>document.querySelector('video').muted===true);
  await beta.evaluate(()=>{document.getElementById('injected-channel-player').outerHTML=window.playerMarkup;});await beta.waitForSelector('[data-kr-full-player-root]');await beta.waitForFunction(()=>!document.querySelector('video').muted&&Math.abs(document.querySelector('video').volume-.29)<.001);
  assert.equal(await beta.locator('#page-sidebar').isVisible(),false,'isolation recovers after React replaces the player');
+ await beta.evaluate(()=>{
+   document.querySelector('[data-kr-full-player-root]').remove();
+   document.getElementById('channel-chatroom').append(Object.assign(document.createElement('div'),{role:'dialog'}));
+ });
+ await page.waitForTimeout(150);
+ assert.equal(await beta.locator('#channel-chatroom').isVisible(),false,'native chat stays hidden even when a responsive player replacement has a gap');
+ await beta.evaluate(()=>document.querySelector('main').insertAdjacentHTML('afterbegin',window.playerMarkup));
+ await beta.waitForSelector('[data-kr-full-player-root]');
+ await beta.waitForFunction(()=>!!document.querySelector('video')?.readyState);
  await beta.getByRole('button',{name:'Return to grid',exact:true}).click();assert.equal(frameFor('alpha'),alpha,'layout changes retain the same full player');
  // Reproduce Kick's narrow-pane layout: centre playback only, collapsed volume.
  await beta.evaluate(()=>{document.querySelector('[data-action=pause]').style.display='none';document.querySelector('[aria-label="Native volume"]').style.display='none';document.querySelector('.z-controls').append(document.createElement('span'));});

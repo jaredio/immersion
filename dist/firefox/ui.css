@@ -218,6 +218,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 12px; }
 .inline-multi .multi-tile { min-height:0;align-self:start;container-type:inline-size;overflow:clip;height:var(--multi-pane-height,auto); }
 .inline-multi .multi-player { flex:1 1 auto;position:relative;aspect-ratio:16/9;min-height:0;width:100%; }
 .inline-multi .multi-player iframe { position:absolute;inset:0; }
+.inline-multi .multi-player iframe[data-fixed-viewport] { width:var(--multi-frame-width);height:var(--multi-frame-height);transform:var(--multi-frame-transform,none);transform-origin:top left; }
 .inline-multi .multi-tile-controls { margin-top:auto; }
 .multi-tile-identity { display:flex;align-items:center;gap:8px;flex:1;min-width:0; }
 .multi-tile-identity img { width:25px;height:25px;border-radius:50%;object-fit:cover;flex-shrink:0; }
@@ -488,8 +489,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 12px; }
 .inline-multi .multi-tile:is(:hover,:has(:focus-visible),[data-hovered="true"]) :is(.multi-tile-controls,.multi-quick-actions>button){opacity:1;pointer-events:auto;transform:none;transition-delay:0ms}
 .inline-multi .multi-tile-resize{opacity:0;transition:opacity 160ms}
 .inline-multi .multi-tile-resize{z-index:8}
-.inline-multi .multi-tile[data-native-player="true"][data-native-chrome="true"] .multi-tile-resize{top:0;bottom:auto;height:34px;width:7px;border-bottom:0;border-radius:0 10px 0 0}
-.inline-multi .multi-tile:is(:hover,:focus-within) .multi-tile-resize{opacity:.6}
+.inline-multi .multi-tile:is(:hover,:focus-within,[data-hovered="true"]) .multi-tile-resize{opacity:.6}
 @media(hover:none){.inline-multi .multi-tile[data-playing="true"] .multi-tile-controls,.inline-multi .multi-tile[data-playing="true"] .multi-quick-actions>button{opacity:1!important;pointer-events:auto!important;transform:none!important}}
 @media(prefers-reduced-motion:reduce){.inline-multi .multi-tile-controls,.inline-multi .multi-quick-actions>button,.inline-multi .multi-tile-resize{transition:none!important}}
 @container(max-width:240px){

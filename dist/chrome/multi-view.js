@@ -26,7 +26,12 @@
     }
     const host = document.createElement('div'); host.id = 'kr-multi-root';
     const shadow = host.attachShadow({ mode: 'open' });
-    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = api.runtime.getURL('ui.css'); shadow.append(css);
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = api.runtime.getURL('ui.css');
+    const stylesReady=new Promise(resolve=>{
+      css.addEventListener('load',resolve,{once:true});
+      css.addEventListener('error',resolve,{once:true});
+    });
+    shadow.append(css);
     const panel = document.createElement('section'); panel.className = 'multiview inline-multi'; panel.setAttribute('aria-label','Multiview workspace');
     panel.innerHTML = `
       <div class="multi-header"><label class="multi-layout-label"><select id="multi-layout" aria-label="Multiview layout" title="Change multistream layout"><option value="grid">Grid</option><option value="focus">Focus</option><option value="columns">Columns</option></select></label><button id="multi-mix" aria-pressed="false" title="Allow sound from more than one stream">Mix audio</button><button id="multi-manage" aria-expanded="false">Manage</button><button id="multi-mute">Mute all</button><button id="multi-fullscreen" aria-label="Fullscreen multiview">⛶</button><button class="multi-exit" aria-label="Close multiview">Single stream</button><a id="multi-chat-external" target="_blank" rel="noopener noreferrer" aria-label="Open chat in a new tab">↗</a><button id="multi-chat-toggle" aria-pressed="true">Hide chat</button><select id="multi-chat-channel" aria-label="Chat channel"></select></div>
@@ -52,7 +57,7 @@
     for(const type of ['keydown','kick-refined-keydown'])shadow.addEventListener(type,event=>{onKeydown?.(event);event.stopPropagation();});
     for(const type of ['keyup','keypress'])shadow.addEventListener(type,event=>event.stopPropagation());
     const $ = s => panel.querySelector(s);
-    return {host,shadow,panel,directory,toolbarToggle,stage,gridElement,divider,sizing,$,decorate};
+    return {host,shadow,panel,directory,toolbarToggle,stage,gridElement,divider,sizing,stylesReady,$,decorate};
   }
   globalThis.KickRefinedMultiView=Object.freeze({create,text,attr,css});
 })();

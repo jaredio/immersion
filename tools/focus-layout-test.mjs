@@ -55,7 +55,35 @@ try{
     assert.ok(Math.abs(dividerHeight-main.height)<2,`divider ends with the focused stream: ${JSON.stringify({main,dividerHeight})}`);
   };
   await verify();
-  await page.evaluate(()=>{window.keptFrames=[...document.getElementById('kr-multi-root').shadowRoot.querySelectorAll('.multi-player iframe')];});
+  await page.evaluate(()=>{
+    window.keptFrames=[...document.getElementById('kr-multi-root').shadowRoot.querySelectorAll('.multi-player iframe')];
+    window.keptViewports=keptFrames.map(frame=>[frame.contentWindow.innerWidth,frame.contentWindow.innerHeight]);
+    window.keptNative=document.querySelector('main video');
+  });
+  const grip=workspace.getByRole('separator',{name:'Resize native',exact:true});
+  async function dragGrip(grip,delta){
+    await grip.scrollIntoViewIfNeeded();
+    const edge=await grip.boundingBox(),x=edge.x+edge.width/2,y=edge.y+edge.height/2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+delta,y,{steps:8});
+    await page.mouse.up();
+  }
+  assert.equal(await grip.evaluate(node=>{
+    const pane=node.parentElement.getBoundingClientRect(),edge=node.getBoundingClientRect();
+    return Math.abs(edge.bottom-pane.bottom)<2&&Math.abs(edge.right-pane.right)<2;
+  }),true,'the main stream uses the same bottom-right resize grip');
+  const beforeDrag=(await inspect()).main.width;
+  await dragGrip(grip,-100);
+  await page.waitForFunction(width=>document.getElementById('kr-multi-root').shadowRoot.querySelector('[data-channel="native"].multi-tile').getBoundingClientRect().width<width-20,beforeDrag);
+  assert.equal(await page.evaluate(()=>document.querySelector('main video')===keptNative),true);
+  assert.deepEqual(await page.evaluate(()=>keptFrames.map(frame=>[frame.contentWindow.innerWidth,frame.contentWindow.innerHeight])),await page.evaluate(()=>keptViewports),'resizing scales each full player without changing its viewport');
+  await page.evaluate(()=>{
+    const previous=document.getElementById('channel-chatroom'),replacement=previous.cloneNode(false);
+    replacement.innerHTML='<header><h2>Chat</h2></header><div id="chatroom-messages"></div>';previous.replaceWith(replacement);
+  });
+  await page.locator('#channel-chatroom #kr-multi-chat-picker').waitFor({state:'attached'});
+  assert.equal(await page.evaluate(()=>keptFrames.every(frame=>frame.isConnected)),true,'a replaced native chat keeps the workspace players mounted');
   const divider=workspace.getByRole('separator',{name:'Resize featured stream',exact:true});
   // The divider is also available while the workspace toolbar is collapsed.
   await divider.evaluate(node=>{node.focus();node.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}));});
@@ -66,6 +94,7 @@ try{
   await page.setViewportSize({width:850,height:1000});await page.waitForTimeout(250);
   assert.equal(await workspace.locator('#multi-grid').evaluate(grid=>grid.style.gridTemplateColumns),'','narrow layouts release desktop placement');
   await page.setViewportSize({width:1500,height:1000});await page.waitForTimeout(250);await verify();
+  assert.deepEqual(await page.evaluate(()=>keptFrames.map(frame=>[frame.contentWindow.innerWidth,frame.contentWindow.innerHeight])),await page.evaluate(()=>keptViewports),'browser resizing also preserves full-player viewports');
   await mkdir('artifacts',{recursive:true});await page.screenshot({path:`artifacts/${engine}-focus-wrap.png`,fullPage:true});
   await workspace.getByRole('button',{name:'Remove e',exact:true}).click();
   await divider.evaluate(node=>{node.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));for(let i=0;i<29;i++)node.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));});
@@ -109,6 +138,11 @@ try{
   }
   await page.screenshot({path:`artifacts/${engine}-focus-two-natural.png`,fullPage:true});
   await header.dblclick({position:middle});await page.waitForFunction(()=>document.getElementById('kr-multi-root').shadowRoot.querySelector('#multi-grid').dataset.layout==='grid');
+  const secondary=workspace.locator('.multi-tile[data-channel="a"]'),secondaryFrame=secondary.locator('iframe').contentFrame();
+  await secondaryFrame.locator('video').evaluate(async video=>{await video.play();window.beforeResizeVideo=video;});
+  await dragGrip(workspace.getByRole('separator',{name:'Resize a',exact:true}),140);
+  await page.waitForFunction(()=>Number(document.getElementById('kr-multi-root').shadowRoot.querySelector('.multi-tile[data-channel="a"]').dataset.span)>3);
+  assert.equal(await secondaryFrame.locator('video').evaluate(video=>video===beforeResizeVideo&&!video.paused&&video.readyState>=2),true,'dragging an additional stream in Grid keeps its video playing');
   await header.dblclick({position:middle});await page.waitForFunction(()=>document.getElementById('kr-multi-root').shadowRoot.querySelector('#multi-grid').dataset.layout==='focus');
   assert.equal(await page.evaluate(()=>singleFrame.isConnected&&singleFrame===document.getElementById('kr-multi-root').shadowRoot.querySelector('.multi-player iframe')),true,'header double-clicks preserve the existing player');
   assert.deepEqual(errors,[]);console.log(`${engine}: focus overflow, resizing, refocusing, iframe preservation and responsive reset passed`);
