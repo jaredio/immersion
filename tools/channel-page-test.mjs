@@ -25,7 +25,7 @@ try{
   window.nativeActionCalls=[];for(const button of document.querySelectorAll('.native-header button'))button.addEventListener('click',()=>{nativeActionCalls.push(button.getAttribute('aria-label'));if(button.dataset.testid==='follow-button')button.setAttribute('aria-pressed','true');});
   window.navigationCalls=[];for(const link of document.querySelectorAll('.native-tabs a,article a'))link.addEventListener('click',event=>{event.preventDefault();navigationCalls.push(link.getAttribute('href'));if(link.closest('.native-tabs')){history.pushState({},'',link.href);channelPage.refresh();panel.refresh();}});
   const support={channel:async()=>({title:'nickwhite',live:'live',streamTitle:'Houston TX Collect A Con!'}),panels:async()=>[],makeButton:()=>{const button=document.createElement('button');button.className='kr-support-button';button.textContent='Donate';return button;}};
-  window.watched=[];window.dragged=[];window.channelPage=KickRefinedChannelPage.create({onWatch:async row=>{watched.push(row.href);return true;},onDrag:(event,row)=>{event.preventDefault();dragged.push(row.href);}});window.panel=KickRefinedChannelPanel.create({support,onChange:()=>panel.refresh()});channelPage.refresh();panel.refresh();window.originalCard=document.querySelector('article');window.originalTab=document.querySelector('.native-tabs');
+  window.watched=[];window.dragged=[];window.channelPage=KickRefinedChannelPage.create({onWatch:async row=>{watched.push(row.href);return true;},onPopout:()=>true,onDrag:(event,row)=>{event.preventDefault();dragged.push(row.href);}});window.panel=KickRefinedChannelPanel.create({support,onChange:()=>panel.refresh()});channelPage.refresh();panel.refresh();window.originalCard=document.querySelector('article');window.originalTab=document.querySelector('.native-tabs');
  });
  const parsed=await page.evaluate(async()=>{const card=document.createElement('article');card.innerHTML='<a href="https://kick.com/nickwhite?clip=clip_00000000000000000000000000"><img><span title="a date"></span><span title="1200">1.2K</span><div>0:40</div></a><h3></h3><p>IRL \u00b7 13 hours ago</p>';card.querySelector('h3').textContent='<img onerror=bad()> Public title';Object.defineProperty(card.querySelector('img'),'src',{value:'https://kick.com/_next/image?url=thumb',configurable:true});const first=KickRefinedChannelLibrary.read(card,'nickwhite');await new Promise(resolve=>setTimeout(resolve,20));const second=KickRefinedChannelLibrary.read(card,'nickwhite');for(const link of card.querySelectorAll('a'))link.href='https://evil.test/video';return {type:first.type,image:first.image,views:first.views,duration:first.duration,date:first.date,title:first.title,stable:first.created===second.created,rejected:KickRefinedChannelLibrary.read(card,'nickwhite')===null};});assert.deepEqual(parsed,{type:'clip',image:'https://kick.com/_next/image?url=thumb',views:1200,duration:40,date:'13 hours ago',title:'<img onerror=bad()> Public title',stable:true,rejected:true});
  for(const image of await page.locator('#kr-channel-library .rail .thumb img').all()){await image.evaluate(image=>image.decode());assert.ok((await image.getAttribute('src')).endsWith('/clip-thumb.svg'),'clip thumbnails come from the preview button, not the avatar');}assert.equal(await page.locator('#kr-channel-library .rail .thumb img').count(),3);
@@ -42,6 +42,14 @@ try{
  await page.setViewportSize({width:1360,height:1000});
 
  const library=page.locator('#kr-channel-library');await library.locator('.overview').waitFor();assert.equal(await library.getByRole('heading',{name:/^(Library|Videos|Clips)$/}).count(),0);assert.equal(await library.getByText(/items loaded|\d+ loaded/).count(),0);assert.equal(await library.locator('.card').count(),4,'overview shows one recording and three highlights');assert.equal(await page.locator('.native-tabs').isVisible(),false);assert.equal(await page.locator('main article').first().isVisible(),false);
+ assert.equal(await library.locator('.overview-footer').count(),0);
+ for(const width of [1360,390]){
+  await page.setViewportSize({width,height:1000});
+  const actions=library.locator('.feature-card-actions');
+  const [popout,watch]=await Promise.all([actions.locator('.library-popout').boundingBox(),actions.locator('.watch').boundingBox()]);
+  assert.ok(popout&&watch&&(popout.x+popout.width<=watch.x||popout.y+popout.height<=watch.y),'featured recording actions do not overlap');
+ }
+ await page.setViewportSize({width:1360,height:1000});
  assert.equal(await page.locator('#native-sticky-tabs #kr-channel-library').count(),0,'the library scrolls outside Kick’s sticky tab strip');
  await mkdir('artifacts',{recursive:true});await page.screenshot({path:`artifacts/channel-overview-${engine}.png`,fullPage:true});
  await library.getByRole('link',{name:'Videos',exact:true}).click();assert.equal(new URL(page.url()).pathname,'/nickwhite/videos');assert.equal(await library.locator('.items .card').count(),12);
@@ -99,6 +107,8 @@ try{
  await page.route('https://kick.com/api/v2/channels/nickwhite/videos',route=>route.fulfill({json:[{
   session_title:'Public recording',duration:180000,views:16,video:{uuid:'00000000-0000-0000-0000-000000000001',created_at:'2026-11-10T18:00:00Z',status:'public'}
  }]}));
+ // The earlier overview fixture already cached the most-viewed feed.
+ await page.addScriptTag({path:'extension/search.js'});
  await page.route('https://kick.com/nickwhite/schedule',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><body><nav>Kick navigation</nav><main><div data-testid="schedule-viewer-page"><button>Next week</button></div></main></body></html>'}));
  await page.evaluate(()=>{
   const support={channel:async()=>KickRefined.channelDetails({slug:'nickwhite',followers_count:'68800',user:{username:'nickwhite',bio:'Unified channel bio'}},'nickwhite'),panels:async()=>[],makeButton:()=>document.createElement('button')};
@@ -145,6 +155,38 @@ try{
  await page.evaluate(()=>{history.replaceState({},'','/nickwhite?tab=overview');panel.refresh();channelPage.refresh();});
  await library.locator('.overview').waitFor();
  await page.evaluate(()=>{channelPage.destroy();panel.destroy();});
+ const archiveRequests=[];
+ await page.route('https://kick.com/api/v2/channels/archive/clips?**',route=>{
+  const params=new URL(route.request().url()).searchParams,index=Number(params.get('cursor')||0);
+  archiveRequests.push(index);
+  if(index===1&&archiveRequests.filter(page=>page===1).length===1)return route.fulfill({status:503,body:'Try again'});
+  return route.fulfill({json:{clips:Array.from({length:12},(_,i)=>{
+   const id=index*12+i+1;
+   return {id:'clip_'+String(id).padStart(26,'0'),title:`Archive clip ${id}`,duration:20,created_at:new Date(Date.UTC(2026,10,30)-id*60000).toISOString()};
+  }),nextCursor:index<21?String(index+1):null}});
+ });
+ await page.setViewportSize({width:850,height:520});
+ await page.evaluate(()=>{
+  const settings={profileClipBatchSize:12};
+  KickRefined.api.storage={local:{get:async()=>settings,set:async patch=>Object.assign(settings,patch)}};
+  window.archive=KickRefinedChannelPage.create({remoteSlug:'archive',initialTab:'clips'});
+  archive.refresh();document.body.replaceChildren(archive.host);
+ });
+ const archive=page.locator('#kr-channel-library'),batch=archive.getByRole('combobox',{name:'Clips per scroll'}),cards=archive.locator('.items .card');
+ const waitForCount=count=>page.waitForFunction(count=>document.querySelector('#kr-channel-library')?.shadowRoot.querySelectorAll('.items .card').length===count,count);
+ await waitForCount(12);
+ assert.equal(await batch.inputValue(),'12');
+ await batch.selectOption('48');
+ assert.equal(await page.evaluate(async()=>(await KickRefined.api.storage.local.get()).profileClipBatchSize),48);
+ const scrollToMore=()=>archive.getByRole('button',{name:'Load more clips',exact:true}).evaluate(node=>node.scrollIntoView({block:'end'}));
+ await scrollToMore();
+ await archive.getByRole('button',{name:'Retry loading clips',exact:true}).click();
+ await waitForCount(60);
+ for(const count of [108,156,204,252,264]){await scrollToMore();await waitForCount(count);}
+ assert.equal(await cards.count(),264);
+ assert.equal(await archive.getByRole('button',{name:'Load more clips',exact:true}).count(),0);
+ assert.deepEqual(archiveRequests,[0,1,...Array.from({length:21},(_,index)=>index+1)]);
+ await page.evaluate(()=>archive.destroy());
  assert.deepEqual(errors,[]);
  console.log(`${engine}: owned overview/library, search/sort/length/grid/list, native routing/pagination, workspace actions, responsive layout and restoration passed`);
 }finally{await browser.close();}

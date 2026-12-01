@@ -126,10 +126,43 @@
       }
     }
   }
+  function json(body){try{return JSON.parse(body);}catch{throw Error('Kick search is unavailable. Try again.');}}
+  function clipPage(channel,sort,time,cursor,signal){
+    const params=new URLSearchParams({sort:sort==='views'?'view':'date',time});
+    if(cursor)params.set('cursor',cursor);
+    return read(`/api/v2/channels/${channel}/clips?${params}`,signal,body=>{
+      const data=json(body),next=data?.nextCursor;
+      return {rows:normalize(data,'clips',channel),next:typeof next==='string'&&next.length<=2048?next:''};
+    });
+  }
+
+  function clipPager(channel,sort='recent'){
+    let cursor='',more=true,pending=null,disposed=false;
+    const cursors=new Set(),keys=new Set(),controller=new AbortController();
+    return {
+      next(){
+        if(disposed||slug(channel)!==channel)return Promise.reject(Error('Clip feed unavailable.'));
+        if(!more)return Promise.resolve({rows:[],more:false});
+        return pending??=clipPage(channel,sort,'all',cursor,controller.signal).then(page=>{
+          controller.signal.throwIfAborted();
+          cursors.add(cursor);
+          cursor=page.next;
+          more=!!cursor&&!cursors.has(cursor);
+          const rows=[];
+          for(const row of page.rows)if(!keys.has(row.key)){
+            keys.add(row.key);
+            rows.push(row);
+          }
+          return {rows,more};
+        }).finally(()=>{pending=null;});
+      },
+      destroy(){disposed=true;controller.abort();keys.clear();cursors.clear();}
+    };
+  }
+
   function create(){
     let active=null,state=null,disposed=false;
     function cancel(){active?.abort();active=null;}
-    function json(body){try{return JSON.parse(body);}catch{throw Error('Kick search is unavailable. Try again.');}}
     async function search(q,{append=false,retryFailed=false}={}){
       if(disposed)throw Error('Search closed.');cancel();const controller=new AbortController();active=controller;const key=JSON.stringify(q);
       if((!append&&!retryFailed)||state?.key!==key)state={key,rows:new Map(),progress:q.channels.map(channel=>({channel,cursor:'',cursors:new Set(),pages:0,loaded:0,done:false}))};const current=state;
@@ -156,13 +189,9 @@
       }
       const tasks=current.progress.filter(item=>(retryFailed?item.failed:!item.done&&!item.failed)&&item.pages<10&&item.loaded<200);let index=0,failures=0;
       await Promise.all([0,1].map(async()=>{while(index<tasks.length){const item=tasks[index++];try{
-        const params=new URLSearchParams({sort:q.sort==='views'?'view':'date',time:q.time});if(item.cursor)params.set('cursor',item.cursor);
-        const path=q.type==='clips'?`/api/v2/channels/${item.channel}/clips?${params}`:`/${item.channel}/videos`;
-        const {rows,next}=await read(path,controller.signal,body=>{
-          if(q.type==='vods')return {rows:catalog(body,item.channel),next:''};
-          const data=json(body);
-          return {rows:normalize(data,q.type,item.channel),next:typeof data.nextCursor==='string'&&data.nextCursor.length<=2048?data.nextCursor:''};
-        });
+        const {rows,next}=q.type==='clips'
+          ?await clipPage(item.channel,q.sort,q.time,item.cursor,controller.signal)
+          :await read(`/${item.channel}/videos`,controller.signal,body=>({rows:catalog(body,item.channel),next:''}));
         if(controller.signal.aborted)return;
         for(const row of rows)current.rows.set(row.key,row);item.loaded+=rows.length;item.pages++;item.failed=false;
         item.cursors.add(item.cursor);
@@ -188,5 +217,5 @@
     }
     return {search,recordings,cancel,destroy(){disposed=true;cancel();state=null;}};
   }
-  globalThis.KickRefinedSearch=Object.freeze({parse,serialize,rank,normalize,fits,image,duration,create});
+  globalThis.KickRefinedSearch=Object.freeze({parse,serialize,rank,normalize,fits,image,duration,create,clipPager});
 })();

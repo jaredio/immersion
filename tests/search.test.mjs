@@ -113,6 +113,33 @@ test('clip pagination detects cursor cycles of any length without replaying earl
  await service.search(query,{append:true});assert.equal(calls.length,4);service.destroy();
 });
 
+test('the profile clip pager follows the archive beyond search limits, retries and deduplicates',async()=>{
+ const calls=[];let fail=true;
+ const service=setup({fetch:async url=>{
+  const params=new URL(url).searchParams,index=Number(params.get('cursor')||0);calls.push(index);
+  assert.equal(params.get('sort'),'date');assert.equal(params.get('time'),'all');
+  if(index===11&&fail){fail=false;return new Response('',{status:503});}
+  const clips=Array.from({length:20},(_,i)=>({...clip,id:'clip_'+String(index*20+i).padStart(26,'0')}));
+  if(index)clips.unshift({...clip,id:'clip_'+String(index*20-1).padStart(26,'0')});
+  return Response.json({clips,nextCursor:index===13?'10':String(index+1)});
+ }});
+ const pager=service.clipPager('cobbruvs'),rows=[];
+ const first=pager.next();
+ assert.equal(pager.next(),first,'concurrent callers share the same page');
+ rows.push(...(await first).rows);
+ for(let index=1;index<=13;index++){
+  if(index===11)await assert.rejects(pager.next(),/unavailable/);
+  const page=await pager.next();
+  rows.push(...page.rows);
+  assert.equal(page.more,index<13);
+ }
+ assert.equal(rows.length,280);
+ assert.equal(calls.filter(index=>index===11).length,2);
+ assert.equal(calls.filter(index=>index===10).length,1,'a cursor cycle never replays the old page');
+ assert.equal((await pager.next()).rows.length,0);
+ pager.destroy();
+});
+
 test('cached recordings cannot return after their request has been superseded',async()=>{
  const recording={session_title:'Cached',duration:1000,video:{uuid:'12345678-1234-1234-1234-123456789abc'}};
  const service=setup({fetch:async()=>new Response(JSON.stringify([recording]))}).create();
