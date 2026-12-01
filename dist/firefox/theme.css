@@ -1,5 +1,11 @@
 /* Selectors verified against Kick's public HTML / app bundles, 2026-10-23.
  * Keep application geometry, player overlays and React-owned nodes intact. */
+html[data-kr-theme-pending="true"] {
+  background: #09090b !important;
+}
+html[data-kr-theme-pending="true"] > body {
+  opacity: 0 !important;
+}
 html[data-kr-enabled="true"] {
   color-scheme: dark;
   --kr-bg: #09090b;

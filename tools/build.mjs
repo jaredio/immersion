@@ -1,5 +1,6 @@
 import { mkdir, writeFile, copyFile, readdir, rm, readFile } from 'node:fs/promises';
 import {releaseFiles} from './release-files.mjs';
+import {contentFeatureResources} from './kick-content-scripts.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,16 +17,16 @@ const base = {
   icons: { 16: 'icons/16.png', 48: 'icons/48.png', 128: 'icons/128.png' },
   action: { default_title: 'Immersion', default_popup: 'popup.html', default_icon: { 16: 'icons/16.png', 48: 'icons/48.png' } },
   content_scripts: [
-    { matches: ['https://kick.com/*', 'https://www.kick.com/*'], css: ['theme.css','polish.css','discovery.css'], js: ['theme-start.js'], run_at: 'document_start', all_frames: true },
+    { matches: ['https://kick.com/*', 'https://www.kick.com/*'], css: ['theme.css','polish.css'], js: ['theme-start.js'], run_at: 'document_start', all_frames: true },
     { matches: ['https://kick.com/*', 'https://www.kick.com/*'], js: ['page-ready.js','scroll.js','native-search-bridge.js'], run_at: 'document_start', world: 'MAIN', all_frames: true },
-    { matches: ['https://kick.com/*', 'https://www.kick.com/*'], exclude_matches: ['https://kick.com/popout/*/chat', 'https://www.kick.com/popout/*/chat'], js: ['shared.js','settings-store.js','session-data.js','dom.js',  'ui.js', 'profile.js', 'support-data.js', 'support.js','channel-library.js','channel-page.js','discovery.js','channel-offline.js', 'channel-panel.js', 'multi-layout.js','multi-view.js','multi-metadata.js','multi-session.js','multi-player-bus.js','multi-fullscreen.js','multi-startup.js','lifetime.js','player-state.js','multi-chat.js','multi-stream-player.js','multi-stream-tile.js','multi-clip-tile.js','multi-directory.js','multiview.js', 'clip-tools.js','chat-clips.js','clip-replay.js','clip-preview.js', 'clip-bridge.js', 'x-post-data.js', 'x-posts.js', 'media-data.js', 'social-profile-data.js', 'media-embeds.js', 'reply-preview.js', 'notices.js', 'checkouts.js', 'search.js','search-window.js','native-search.js', 'sidebar-preview.js', 'content.js'], run_at: 'document_idle' },
+    { matches: ['https://kick.com/*', 'https://www.kick.com/*'], exclude_matches: ['https://kick.com/popout/*/chat', 'https://www.kick.com/popout/*/chat'], js: ['shared.js','settings-store.js','dom.js',  'ui.js', 'profile.js', 'support-data.js', 'support.js','channel-library.js','channel-page.js','discovery.js','channel-offline.js', 'channel-panel.js', 'multi-layout.js','lifetime.js', 'clip-tools.js','chat-clips.js', 'clip-bridge.js', 'x-post-data.js', 'x-posts.js', 'media-data.js', 'media-embeds.js', 'reply-preview.js', 'notices.js', 'checkouts.js', 'search-window.js','native-search.js', 'sidebar-preview.js', 'content.js'], run_at: 'document_idle' },
     { matches: ['https://powerchat.live/*', 'https://www.powerchat.live/*','https://kickbot.com/tips/*','https://www.kickbot.com/tips/*','https://streamelements.com/*/tip*','https://www.streamelements.com/*/tip*'], css:['support-form.css'], js: ['support-data.js', 'support-frame.js'], run_at: 'document_idle', all_frames: true },
     { matches: ['https://kick.com/popout/*/chat', 'https://www.kick.com/popout/*/chat'], js: ['shared.js','dom.js', 'chat-clips.js', 'clip-bridge.js', 'x-post-data.js', 'x-posts.js', 'media-data.js', 'media-embeds.js', 'reply-preview.js', 'chat-frame.js'], run_at: 'document_idle', all_frames: true },
     { matches: ['https://kick.com/*','https://www.kick.com/*'], js:['stream-clock.js','performance.js','player-controls.js'],run_at:'document_start',all_frames:true },
     { matches: ['https://kick.com/*','https://www.kick.com/*'], js:['player-dom.js','full-player-frame.js','player-frame.js'],run_at:'document_start',all_frames:true },
     { matches: ['https://player.kick.com/*'], js: ['stream-clock.js','performance.js','player-dom.js','player-controls.js','player-frame.js'], run_at: 'document_start', all_frames: true }
   ],
-  web_accessible_resources: [{ resources: ['ui.css', 'vendor/hls.light.mjs','vendor/mux.mjs'], matches: ['https://kick.com/*', 'https://www.kick.com/*'] }],
+  web_accessible_resources: [{ resources: ['ui.css','discovery.css','clip-download.js','clip-remux.mjs','clip-remux-worker.mjs',...contentFeatureResources, 'vendor/hls.light.mjs','vendor/mediabunny.mjs'], matches: ['https://kick.com/*', 'https://www.kick.com/*'] }],
   content_security_policy: { extension_pages: "script-src 'self'; object-src 'none'" }
 };
 const releasePlan={};
@@ -38,9 +39,11 @@ for (const target of ['chrome', 'firefox']) {
   await mkdir(path.join(out, 'vendor'), { recursive: true });
   await copyFile(path.join(root,'node_modules/hls.js/dist/hls.light.mjs'),path.join(out,'vendor/hls.light.mjs'));
   await copyFile(path.join(root,'node_modules/hls.js/LICENSE'),path.join(out,'vendor/hls-LICENSE.txt'));
-  const mux=(await readFile(path.join(root,'node_modules/mux.js/dist/mux-mp4.min.js'),'utf8')).replace('require("global/window")','globalThis');
-  await writeFile(path.join(out,'vendor/mux.mjs'),`const module={exports:{}};const exports=module.exports;\n${mux}\nexport const Transmuxer=module.exports.Transmuxer;\n`);
-  await copyFile(path.join(root,'node_modules/mux.js/LICENSE'),path.join(out,'vendor/mux-LICENSE.txt'));
+  const media=path.join(root,'node_modules','mediabunny');
+  await copyFile(path.join(media,'dist','bundles','mediabunny.min.mjs'),path.join(out,'vendor','mediabunny.mjs'));
+  const {version:mediaVersion}=JSON.parse(await readFile(path.join(media,'package.json'),'utf8'));
+  const license=await readFile(path.join(media,'LICENSE'),'utf8');
+  await writeFile(path.join(out,'vendor','mediabunny-LICENSE.txt'),`Mediabunny ${mediaVersion}\nSource: https://registry.npmjs.org/mediabunny/-/mediabunny-${mediaVersion}.tgz\n\n${license}`);
   for (const entry of await readdir(path.join(root, 'extension'), { withFileTypes: true })) {
     if (entry.isFile()&&expected.has(entry.name)) await copyFile(path.join(root, 'extension', entry.name), path.join(out, entry.name));
   }

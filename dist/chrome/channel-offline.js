@@ -40,6 +40,7 @@
       if(!main||!slug||nativeLive==='live'){clear();return false;}
       const found=banner(main,slug,title,header,live==='offline');
       if(!found&&live!=='offline'){clear();return false;}
+      globalThis.KickRefinedDiscovery?.loadStyle();
       const wanted=new Map();
       const mark=(node,name,value='')=>{if(!node)return;if(!wanted.has(node))wanted.set(node,new Map());wanted.get(node).set(name,value);};
       mark(main,'data-kr-channel-offline');

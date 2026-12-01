@@ -3,6 +3,7 @@
   function create({enabled=true}={}){
     const records=new Map(),dirty=new Set();let timer=0,disposed=false,initialized=false,unsubscribe=()=>{};
     const selector='.max-w-xvw:has(> a[title="Watch now"])';
+    const textObserver=new MutationObserver(changes=>onMutations(changes));
     function restore(record){
       if(record.label.textContent==='Watch')record.label.textContent='Watch now';
       for(const node of [record.root,record.info,record.watch,record.actions,record.title,record.description,record.close])if(node)for(const key of ['krLiveNotice','krNoticeInfo','krNoticeWatch','krNoticeActions','krNoticeTitle','krNoticeDescription','krNoticeClose'])delete node.dataset[key];
@@ -16,14 +17,21 @@
       const prior=records.get(root);if(prior&&prior.label!==label)restore(prior);
       const words=info.querySelector(':scope > div'),title=words?.firstElementChild,description=words?.lastElementChild,close=actions.querySelector('button');
       const record=prior?.label===label?prior:{root,info,watch,label,actions,title,description,close,closeLabel:close?.getAttribute('aria-label')??null};records.set(root,record);
+      if(prior!==record)observeLabels();
       root.dataset.krLiveNotice='';info.dataset.krNoticeInfo='';watch.dataset.krNoticeWatch='';actions.dataset.krNoticeActions='';
       if(title)title.dataset.krNoticeTitle='';if(description&&description!==title)description.dataset.krNoticeDescription='';
       if(close){close.dataset.krNoticeClose='';if(!close.hasAttribute('aria-label'))close.setAttribute('aria-label','Dismiss notification');}
       if(label.textContent!=='Watch')label.textContent='Watch';
     }
+    function observeLabels(){
+      textObserver.disconnect();
+      for(const {label} of records.values())textObserver.observe(label,{characterData:true,subtree:true,childList:true});
+    }
     function flush(){
       timer=0;if(!enabled||disposed)return;
-      for(const [root]of records)if(!root.isConnected)records.delete(root);
+      let labelsChanged=false;
+      for(const [root]of records)if(!root.isConnected){records.delete(root);labelsChanged=true;}
+      if(labelsChanged)observeLabels();
       for(const node of dirty){if(!node.isConnected)continue;const own=node.closest?.(selector);if(own)enhance(own);if(node.matches?.(selector))enhance(node);for(const root of node.querySelectorAll?.(selector)||[])enhance(root);}
       dirty.clear();
     }
@@ -40,9 +48,9 @@
     function setEnabled(value){
       if(initialized&&enabled===value)return;initialized=true;
       enabled=value;unsubscribe();unsubscribe=()=>{};clearTimeout(timer);timer=0;dirty.clear();
-      if(!enabled){for(const record of records.values())restore(record);records.clear();return;}
+      if(!enabled){for(const record of records.values())restore(record);records.clear();textObserver.disconnect();return;}
       for(const root of document.querySelectorAll(selector))enhance(root);
-      unsubscribe=KickRefinedDOM.subscribePage(onMutations,{characterData:true});
+      unsubscribe=KickRefinedDOM.subscribePage(onMutations);
     }
     setEnabled(enabled);
     return {setEnabled,destroy(){setEnabled(false);disposed=true;}};

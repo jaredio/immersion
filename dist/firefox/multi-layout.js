@@ -17,6 +17,13 @@
       return {slug,path:location.pathname,main,player,chat,branch};
     }
 
+  function streamDropPreview(duplicate,full){
+    const element=document.createElement('div');element.className='stream-drop-zone';
+    const allowed=!duplicate&&!full;element.dataset.allowed=String(allowed);
+    element.setAttribute('aria-label',duplicate?'Already in this workspace':full?'Workspace is full':'Add stream to workspace');
+    return {element,allowed};
+  }
+
   function createStyles() {
     const restored = new Map();
     function style(element, property, value) {
@@ -91,5 +98,5 @@
       templateRows:Array(count).fill(`${singleSideHeight===null?rowHeight:Math.max(mainHeight,singleSideHeight)}px`).join(' '),
       featured:{column:`1 / ${line(split)}`,row:`1 / span ${count}`},rail:positions};
   }
-  globalThis.KickRefinedMultiLayout=Object.freeze({findContext,createStyles,createScheduler,focusPlan});
+  globalThis.KickRefinedMultiLayout=Object.freeze({findContext,createStyles,createScheduler,focusPlan,streamDropPreview});
 })();

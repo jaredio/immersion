@@ -6,7 +6,6 @@ import {readFile,mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {workspaceFixtures} from './workspace-benchmark-fixture.mjs';
 import {extensionWorker} from './extension-worker.mjs';
-import {execFileSync} from 'node:child_process';
 
 const engine=process.env.KR_ENGINE||'chromium',root=process.cwd(),assets=await workspaceFixtures();
 const ids=[1,2,3].map(value=>'clip_'+String(value).padStart(26,'0'));
@@ -18,6 +17,7 @@ const profile=`<div id="channel-content"><header class="native-header"><div><but
 const fixture=assets.fixture.replace(/<div class="stream-info">.*?<\/div>/,'').replace('</main>',profile.replace('</nav>','</nav>'+vodCard)+'</main>').replace('<div id="chatroom-messages"></div>',`<div id="chatroom-messages"><div data-index="1"><a href="https://kick.com/native/clips/${ids[0]}">A clip in chat</a></div></div>`).replace('<head>','<head><style>.native-header{display:flex;justify-content:space-between}.native-header img{width:50px;height:50px}.native-tabs{display:flex;gap:20px}article img{width:200px}@media(max-width:900px){main{width:calc(100% - 24px)!important;margin:12px!important}#channel-chatroom{display:none}}</style>');
 let browser,context,offline=false,remoteCatalog=false,metadataRequests=0,vodRequests=0,segments=0,hold=false,releaseMetadata,fail=false,replayRequests=0,replayFail=false,replayStatus=503;
 let denseReplay=false;
+let downloadFailure=false,releaseDownload,holdDownload=false;
 if(engine==='chromium'){
   const extension=path.join(root,'dist/chrome');context=await chromium.launchPersistentContext(path.join(root,`tmp/clip-preview-${Date.now()}`),{executablePath:chromium.executablePath(),headless:true,viewport:{width:1440,height:1000},args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
   const worker=await extensionWorker(context);await worker.evaluate(()=>chrome.storage.local.set({settings:{chatClips:false}}));
@@ -29,7 +29,7 @@ if(engine==='chromium'){
 try{
   await context.route('https://kick.com/**',async route=>{
     const url=new URL(route.request().url());
-    if(url.pathname.startsWith('/__extension/'))return route.fulfill({path:url.pathname.endsWith('/mux.mjs')?'dist/firefox/vendor/mux.mjs':url.pathname.includes('/vendor/')?'node_modules/hls.js/dist/hls.light.mjs':'extension/'+url.pathname.split('/').pop(),headers:{'access-control-allow-origin':'*'}});
+    if(url.pathname.startsWith('/__extension/'))return route.fulfill({path:url.pathname.includes('/vendor/')?'dist/firefox/vendor/'+url.pathname.split('/').pop():'extension/'+url.pathname.split('/').pop(),headers:{'access-control-allow-origin':'*'}});
     if(/^\/api\/v2\/channels\/[^/]+$/.test(url.pathname)){const slug=url.pathname.split('/').pop();return route.fulfill({json:{slug,user:{username:slug},livestream:offline&&slug==='native'?null:{is_live:true,session_title:'Live fixture'}}});}
     if(url.pathname.endsWith('/clips')&&url.pathname.startsWith('/api/'))return route.fulfill({json:{clips:rows}});
     if(url.pathname==='/api/v2/channels/native/videos')return route.fulfill({json:remoteCatalog?[{session_title:'Profile recording',duration:7384000,thumbnail:{src:'https://clips.kick.com/recording.webp'},video:{uuid:vod,status:'public',created_at:'2026-11-14T12:00:00Z'}}]:[]});
@@ -48,13 +48,17 @@ try{
     replayRequests++;
     return route.fulfill(replayFail?{status:replayStatus,body:'Unavailable',headers:{'access-control-allow-origin':'*'}}:{headers:{'access-control-allow-origin':'*'},json:{data:{messages:[{id:'a',created_at:'2026-11-15T00:00:00Z',content:'First replay message <script>evil</script>',sender:{username:'FirstViewer',identity:{color:'#b0ff8c'}}},{id:'b',created_at:'2026-11-15T00:00:02Z',content:'Later message [emote:1:Hello]',sender:{username:'SecondViewer'}},...(denseReplay?Array.from({length:60},(_,i)=>({id:`dense-${i}`,created_at:'2026-11-15T00:00:02Z',content:`A busy replay message ${i} with some text that can wrap and an emote [emote:1:Hello]`,sender:{username:`Viewer${i}`}})):[])]}}});
   });
-  await context.route(/^https:\/\/(?:clips|stream)\.kick\.com\//,route=>{
+  await context.route(/^https:\/\/(?:clips|stream)\.kick\.com\//,async route=>{
     const name=new URL(route.request().url()).pathname.split('/').pop(),headers={'access-control-allow-origin':'*'};
     if(name.endsWith('.webp'))return route.fulfill({headers,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#263a32"/><text x="35" y="100" fill="#b0ff8c" font-family="sans-serif" font-size="25">Clip preview</text></svg>'});
     const mediaRoot=path.join(root,'tests/clip-media',engine==='chromium'?'vp9':'');
-    if(name==='playlist.m3u8'||name==='master.m3u8')return route.fulfill({headers,contentType:'application/vnd.apple.mpegurl',path:path.join(mediaRoot,'playlist.m3u8')});
+    if(name==='playlist.m3u8'||name==='master.m3u8')return route.fulfill(downloadFailure?{headers,status:503}:{headers,contentType:'application/vnd.apple.mpegurl',path:path.join(mediaRoot,'playlist.m3u8')});
     if(name==='init.mp4')return route.fulfill({headers,contentType:'video/mp4',path:path.join(mediaRoot,name)});
-    if(/^segment-\d\.(?:ts|m4s)$/.test(name)){segments++;return route.fulfill({headers,contentType:name.endsWith('.ts')?'video/mp2t':'video/mp4',path:path.join(mediaRoot,name)});}
+    if(/^segment-\d\.(?:ts|m4s)$/.test(name)){
+      segments++;
+      if(holdDownload&&name.startsWith('segment-1.'))await new Promise(resolve=>releaseDownload=resolve);
+      return route.fulfill({headers,contentType:name.endsWith('.ts')?'video/mp2t':'video/mp4',path:path.join(mediaRoot,name)});
+    }
     return route.abort();
   });
   await context.route('https://player.kick.com/**',route=>route.fulfill({contentType:'text/html',body:assets.frame}));
@@ -261,11 +265,52 @@ try{
   const replayCount=replayRequests;await preview.getByRole('button',{name:'Collapse chat replay',exact:true}).click();assert.equal(await preview.locator('.replay').count(),0);assert.equal(await video().evaluate(node=>node===window.replayOriginalVideo),true,'closing replay preserves the clip player');assert.equal(replayRequests,replayCount);
   replayFail=true;await preview.getByRole('button',{name:'Pop out chat replay',exact:true}).click();await preview.getByText('Chat replay is temporarily unavailable. Try again.',{exact:true}).waitFor();assert.equal(await preview.locator('.replay-note').isVisible(),false,'failed replay never claims to be synced');replayFail=false;await preview.getByRole('button',{name:'Retry chat replay'}).click();await preview.getByText('FirstViewer',{exact:true}).waitFor();await preview.getByRole('button',{name:'Collapse chat replay',exact:true}).click();
   replayFail=true;replayStatus=404;await preview.getByRole('button',{name:'Pop out chat replay',exact:true}).click();await preview.getByText('Kick no longer has chat replay for this clip.',{exact:true}).waitFor();assert.equal(await preview.getByRole('button',{name:'Retry chat replay'}).isVisible(),false);assert.equal(await preview.locator('.replay-note').isVisible(),false);await preview.getByRole('button',{name:'Collapse chat replay',exact:true}).click();replayFail=false;replayStatus=503;
-  const downloadEvent=page.waitForEvent('download',{timeout:30000}).catch(async error=>{console.error('Download status:',await preview.locator('.action-status').textContent());throw error;});await preview.getByRole('button',{name:'Download clip',exact:true}).click();const downloaded=await downloadEvent;
+  const download=preview.locator('button.download');
+  const initialBox=await download.boundingBox(),initialDialog=await preview.locator('dialog').boundingBox();
+  await download.evaluate(button=>{
+    window.downloadStates=[];
+    new MutationObserver(changes=>{
+      for(const {attributeName,oldValue} of changes)window.downloadStates.push([attributeName,oldValue]);
+    }).observe(button,{attributes:true,attributeOldValue:true,attributeFilter:['data-state','data-progress']});
+  });
+  downloadFailure=true;await download.click();
+  await preview.getByRole('button',{name:'Retry clip download',exact:true}).waitFor();
+  assert.match(await download.getAttribute('title'),/503/);
+  assert.deepEqual(await download.boundingBox(),initialBox,'failure keeps the button in place');
+  downloadFailure=false;holdDownload=true;
+  const downloadEvent=page.waitForEvent('download',{timeout:30000});
+  await download.click();
+  await preview.locator('button.download[data-state="downloading"][data-progress="50"]').waitFor();
+  assert.deepEqual(await download.boundingBox(),initialBox,'progress keeps the button in place');
+  holdDownload=false;assert.equal(typeof releaseDownload,'function');releaseDownload();
+  const downloaded=await downloadEvent;
+  await preview.getByRole('button',{name:'Clip downloaded',exact:true}).waitFor();
+  assert.deepEqual(await download.boundingBox(),initialBox,'completion keeps the button in place');
+  assert.deepEqual(await preview.locator('dialog').boundingBox(),initialDialog,'download feedback never resizes the modal');
+  assert.ok((await page.evaluate(()=>window.downloadStates)).some(([attribute,value])=>attribute==='data-state'&&value==='processing'));
+  assert.equal(await preview.locator('.action-status').count(),0);
+  await preview.getByRole('button',{name:'Download clip',exact:true}).waitFor();
   assert.ok(downloaded.suggestedFilename().endsWith('.mp4'));const downloadPath=path.join(root,`artifacts/${engine}-profile-clip.mp4`);await downloaded.saveAs(downloadPath);
-  const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','format=duration:stream=codec_type,codec_name','-of','json',downloadPath],{encoding:'utf8',windowsHide:true}));
-  assert.ok(probe.streams.some(stream=>stream.codec_type==='video'),'download contains a playable video track');assert.ok(Number(probe.format.duration)>=3.9,'download includes the whole clip');
-  assert.equal(await preview.locator('.action-status').textContent(),'MP4 ready. Your download has started.');
+  const downloadURL='https://kick.com/__downloaded-clip.mp4';
+  await context.route(downloadURL,route=>route.fulfill({path:downloadPath,contentType:'video/mp4'}));
+  const probe=await page.evaluate(async url=>{
+    const src=URL.createObjectURL(await (await fetch(url)).blob()),video=document.createElement('video');
+    video.muted=true;video.style.cssText='position:fixed;inset:0;width:80px;pointer-events:none';document.body.append(video);
+    try{
+      await new Promise((resolve,reject)=>{
+        video.onloadeddata=resolve;video.onerror=()=>reject(Error(video.error?.message));video.src=src;
+      });
+      await new Promise((resolve,reject)=>{
+        video.onseeked=resolve;video.onerror=()=>reject(Error(video.error?.message));video.currentTime=2;
+      });
+      const canvas=document.createElement('canvas');canvas.width=64;canvas.height=36;
+      const ctx=canvas.getContext('2d');ctx.drawImage(video,0,0,64,36);
+      const pixels=ctx.getImageData(0,0,64,36).data;
+      return {duration:video.duration,width:video.videoWidth,visible:pixels.some((value,index)=>index%4!==3&&value>32)};
+    }finally{video.remove();URL.revokeObjectURL(src);}
+  },downloadURL);
+  assert.ok(probe.width>0&&probe.visible,`download decodes a visible video frame (${JSON.stringify(probe)})`);
+  assert.ok(Math.abs(probe.duration-4)<.1,'download has the correct finite duration');
   await page.keyboard.press('Escape');await preview.waitFor({state:'detached'});
   await library.locator('.items .thumb').first().click();await waitVideo();
   await page.mouse.click(2,2);await preview.waitFor({state:'detached'});
@@ -303,7 +348,17 @@ try{
   if(await workspaceExpand.getAttribute('aria-expanded')!=='true')await workspaceExpand.click();
   const workspaceLibrary=workspace.locator('.channel-profile-region #kr-channel-library');
   await workspaceLibrary.getByRole('link',{name:'Clips',exact:true}).click();
+  await page.evaluate(()=>{
+    window.previewStatusRevisions=[];
+    window.addEventListener('message',event=>{
+      if(event.data?.type==='kick-refined:status')previewStatusRevisions.push(event.data.revision);
+    });
+  });
   await workspaceLibrary.locator('.items .thumb').first().click();await waitVideo();await other.waitForFunction(()=>document.querySelector('video').muted);
+  const previewStatusStart=await page.evaluate(()=>previewStatusRevisions.length);
+  await page.waitForTimeout(450);
+  assert.ok(await page.evaluate(start=>new Set(previewStatusRevisions.slice(start)).size<=2,previewStatusStart),
+    'a temporary preview mute settles instead of repeatedly sending new revisions');
   await page.keyboard.press('Escape');await preview.waitFor({state:'detached'});await other.waitForFunction(()=>!document.querySelector('video').muted);
   await load();await library.locator('.items .thumb').first().click();await waitVideo();
   if(engine==='chromium')await (await extensionWorker(context)).evaluate(()=>chrome.storage.local.set({settings:{enabled:false,chatClips:false}}));

@@ -13,8 +13,8 @@
     const panelChannel=location.pathname.match(/^\/popout\/([a-z0-9_]{1,40})\/chat\/?$/i)?.[1].toLowerCase();
     if(panelChannel)window.parent.postMessage({type:'kick-refined:chat-panel',channel:panelChannel,panel:'chatters',open},location.origin);
   }
-  let markedHeader=null,markedTitle=null;
-  const titleSelector='h2,h3,span',headerMark='data-kr-workspace-chat-header',titleMark='data-kr-workspace-chat-title';
+  let markedTitle=null;
+  const titleSelector='h2,h3,span',titleMark='data-kr-workspace-chat-title';
   function findTitle(scope,messages){
     if(!scope||messages?.contains(scope))return null;
     const walker=document.createTreeWalker(scope,NodeFilter.SHOW_ELEMENT,{acceptNode(node){
@@ -26,11 +26,9 @@
     }
     return null;
   }
-  function markHeader(header,title){
-    if(markedHeader!==header)markedHeader?.removeAttribute(headerMark);
+  function markTitle(title){
     if(markedTitle!==title)markedTitle?.removeAttribute(titleMark);
-    markedHeader=header;markedTitle=title;
-    if(header&&!header.hasAttribute(headerMark))header.setAttribute(headerMark,'');
+    markedTitle=title;
     if(title&&!title.hasAttribute(titleMark))title.setAttribute(titleMark,'');
   }
   function syncHeader(){
@@ -39,14 +37,14 @@
     reportPanel(enabled);
     const dataset=document.documentElement.dataset,value=String(enabled);
     if(dataset.krWorkspaceChat!==value)dataset.krWorkspaceChat=value;
-    if(!enabled){markHeader(null,null);return;}
+    if(!enabled){markTitle(null);return;}
     const root=document.getElementById('channel-chatroom')||document.getElementById('chatroom');
     const messages=document.getElementById('chatroom-messages');
     const known=root?.querySelector('header:not(#chatroom-messages *)')||document.querySelector('[data-testid="chatroom-header"]:not(#chatroom-messages *)');
     const title=findTitle(known,messages)||findTitle(root||document.body,messages);
     const header=known||(title?.parentElement===root?title:title?.parentElement);
-    if(header&&!header.contains(messages)&&!header.querySelector('[contenteditable="true"],textarea'))markHeader(header,title);
-    else markHeader(null,null);
+    if(header&&!header.contains(messages)&&!header.querySelector('[contenteditable="true"],textarea'))markTitle(title);
+    else markTitle(null);
   }
   let unsubscribeHeader=null;
   const panelObserver=new MutationObserver(()=>reportPanel(true));
@@ -75,10 +73,10 @@
     syncHeader();
     root.style.setProperty('--kr-font-size', `${s.fontSize}px`);
   }
-  api.storage.local.get('settings').then(data => apply(data.settings)).catch(() => apply());
+  (globalThis.KickRefinedThemeSettings||api.storage.local.get('settings')).then(data => apply(data.settings)).catch(() => apply());
   const onSettingsChanged=(changes,area)=>{if(area==='local'&&changes.settings)apply(changes.settings.newValue);};
   api.storage.onChanged.addListener(onSettingsChanged);
   const observer = new MutationObserver(() => { if (current && document.documentElement.dataset.krEnabled !== String(current.enabled)) apply(current); });
   if (document.documentElement) observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kr-enabled'] });
-  window.addEventListener('pagehide',event=>{if(!event.persisted&&!disposed){disposed=true;panelObserver.disconnect();unsubscribeHeader?.();markHeader(null,null);api.storage.onChanged.removeListener?.(onSettingsChanged);bridge.destroy();clips.destroy();xPosts.destroy();mediaCards.destroy();replyPreviews.destroy();observer.disconnect();}});
+  window.addEventListener('pagehide',event=>{if(!event.persisted&&!disposed){disposed=true;panelObserver.disconnect();unsubscribeHeader?.();markTitle(null);api.storage.onChanged.removeListener?.(onSettingsChanged);bridge.destroy();clips.destroy();xPosts.destroy();mediaCards.destroy();replyPreviews.destroy();observer.disconnect();}});
 })();

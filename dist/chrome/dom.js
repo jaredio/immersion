@@ -8,7 +8,8 @@
   let watchingPage = false;
   let watchingChat = false;
   let chatAttributes = '';
-  let pageCharacters = false;
+  let pageCharacters = false, pageChat = null;
+  const chatAncestors=new Set();
   let linkIndex = new WeakMap();
   let candidateIndex=new WeakMap();
   const chatJobs=new Set();let chatFrame=0,chatFallback=0,chatDeadline=null;
@@ -80,10 +81,10 @@
     }
     return candidates[kind]||anchors;
   }
-  function* drainRows(dirty, {maxRows = 24, budgetMs = 4} = {}) {
+  function* drainRows(dirty, {maxRows = 24, budgetMs = 4, includeDetached = false} = {}) {
     const start = performance.now(),experimental=fastChat(),deadline=Math.min(start+(experimental?Math.min(1,budgetMs):budgetMs),chatDeadline??Infinity);let count = 0;
     for (const row of dirty) {
-      dirty.delete(row);if(!experimental||row.isConnected!==false){yield row;count++;}
+      dirty.delete(row);if(includeDetached||!experimental||row.isConnected!==false){yield row;count++;}
       if (count >= maxRows || performance.now() >= deadline) break;
     }
     globalThis.KickRefinedPerf?.count('chat.rowsProcessed', count);
@@ -96,6 +97,16 @@
     catch (error) { queueMicrotask(() => { throw error; }); }
   }
 
+  const trackedChatNode='[data-index],a,.kr-chat-clip,.kr-x-post,.kr-media-embed';
+  function relevantChatChange(record,kind){
+    if(!kind)return true;
+    if(record.type==='attributes')return record.attributeName!=='src'||!!record.target.closest?.('button');
+    const selector=kind==='clips'?trackedChatNode+',button':trackedChatNode;
+    const inClipButton=kind==='clips'&&!!record.target.closest?.('button');
+    return [...(record.addedNodes||[]),...(record.removedNodes||[])].some(node=>
+      node.nodeType===1&&(node.matches?.(selector)||node.querySelector?.(selector)||
+        inClipButton&&(node.matches?.('img')||node.querySelector?.('img'))));
+  }
   function dispatchChat(records) {
     globalThis.KickRefinedPerf?.count('dom.chatBatches');
     const subscribers = [...chats], groups = new Map(), indexed = new Map(), nearest = new Map(), descendants = new Map();
@@ -106,6 +117,7 @@
       const rows = new Set();
       for (const record of records) {
         if (record.type === 'attributes' && !subscriber.attributes.has(record.attributeName)) continue;
+        if(!relevantChatChange(record,subscriber.kind))continue;
         let found = indexed.get(record);
         if (!found) {
           found = recordRows(record, nearest, descendants); indexed.set(record, found);
@@ -170,6 +182,8 @@
     });
     if (!relevant.length) return;
     discoverChat();
+    const nextChat=document.getElementById('chatroom-messages');
+    if(nextChat!==pageChat||relevant.some(record=>record.type==='childList'&&chatAncestors.has(record.target)))observePageRoots(nextChat,pageCharacters);
     for (const subscriber of [...pages]) {
       if (!pages.has(subscriber)) continue;
       const changes = subscriber.characterData ? relevant : relevant.filter(record => record.type !== 'characterData');
@@ -177,6 +191,26 @@
     }
   }
   const pageObserver = new MutationObserver(dispatchPage);
+
+  function observePageRoots(chat,characters){
+    pageObserver.disconnect();
+    chatAncestors.clear();
+    const attributes={attributes:true,attributeFilter:['id','data-kr-enabled']};
+    const subtree={...attributes,childList:true,subtree:true,characterData:characters};
+    pageChat=chat;
+    if(!chat?.parentNode){
+      pageObserver.observe(document,subtree);
+      return;
+    }
+    // Watch the branches outside chat and only direct changes along its ancestor path.
+    // This still sees React replacing the chat root, its ancestors, or their siblings.
+    pageObserver.observe(chat,attributes);
+    for(let node=chat,parent=node.parentNode;parent;node=parent,parent=parent.parentNode){
+      chatAncestors.add(parent);
+      pageObserver.observe(parent,{...attributes,childList:true});
+      for(const sibling of parent.childNodes)if(sibling!==node&&sibling.nodeType===1)pageObserver.observe(sibling,subtree);
+    }
+  }
 
   function observePage() {
     const characters = [...pages].some(subscriber => subscriber.characterData);
@@ -189,11 +223,7 @@
     if (!watchingPage || characters !== pageCharacters) {
       const pending = pageObserver.takeRecords();
       if (pending.length) dispatchPage(pending);
-      pageObserver.disconnect();
-      pageObserver.observe(document, {
-        childList: true, subtree: true, attributes: true,
-        attributeFilter: ['id', 'data-kr-enabled'], characterData: characters
-      });
+      observePageRoots(document.getElementById('chatroom-messages'),characters);
       watchingPage = true;
       pageCharacters = characters;
     }
@@ -208,9 +238,9 @@
     return () => { pages.delete(subscriber); observePage(); };
   }
 
-  function subscribeChat({onContainer, onRows, attributes = ['href', 'data-index']}) {
+  function subscribeChat({onContainer, onRows, kind, attributes = ['href', 'data-index']}) {
     const filter = new Set(attributes);
-    const subscriber = {onContainer, onRows, attributes: filter, attributeKey: JSON.stringify([...filter].sort())};
+    const subscriber = {onContainer, onRows, kind, attributes: filter, attributeKey: JSON.stringify([kind,...[...filter].sort()])};
     let disposed = false;
     return {
       setEnabled(enabled) {

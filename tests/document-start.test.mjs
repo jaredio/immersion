@@ -6,23 +6,45 @@ import {setImmediate} from 'node:timers/promises';
 
 const sources=new Map(await Promise.all(['theme-start','page-ready','native-search-bridge'].map(async name=>[name,await readFile(`extension/${name}.js`,'utf8')])));
 function run(name,globals){const context=vm.createContext(globals);vm.runInContext(sources.get(name),context);return context;}
-function theme({frame=false,name='',pathname='/',ready=true,settings={}}={}){
+function theme({frame=false,name='',pathname='/',ready=true,settings={},readSettings}={}){
   const values=new Map(),root={dataset:{},style:{setProperty:(key,value)=>values.set(key,value)}};
   const window={name};window.top=frame?{}:window;
-  const document={documentElement:ready?root:null};let reads=0,callback,disconnected=false;
-  const context=run('theme-start',{window,document,location:{pathname},chrome:{storage:{local:{get(){reads++;if(settings instanceof Error)throw settings;return {settings};}}}},
+  const document={documentElement:ready?root:null};let reads=0,callback,disconnected=false,reveal;
+  const context=run('theme-start',{window,document,location:{pathname},chrome:{storage:{local:{get(){reads++;if(readSettings)return readSettings();if(settings instanceof Error)throw settings;return {settings};}}}},
+    setTimeout(fn,delay){assert.equal(delay,250);reveal=fn;return 1;},clearTimeout(timer){assert.equal(timer,1);reveal=undefined;},
     MutationObserver:class{constructor(fn){callback=fn;}observe(target,options){assert.equal(target,document);assert.equal(options.childList,true);}disconnect(){disconnected=true;}}});
-  return {context,root,values,reads:()=>reads,disconnected:()=>disconnected,appear(){document.documentElement=root;callback();}};
+  return {context,root,values,reads:()=>reads,disconnected:()=>disconnected,reveal:()=>reveal?.(),appear(){document.documentElement=root;callback();}};
 }
 
 test('early theme applies clamped saved preferences when documentElement appears',async()=>{
   const ctx=theme({ready:false,settings:{enabled:false,performance:'no',fastChat:true,compact:true,hideRecommended:true,textOnly:true,accent:'violet',chatWidth:999,fontSize:8}});
   const saved=await ctx.context.KickRefinedThemeSettings;
   assert.equal(saved.settings.enabled,false);assert.deepEqual(ctx.root.dataset,{});
-  ctx.appear();await setImmediate();
+  ctx.appear();assert.equal(ctx.root.dataset.krThemePending,'true');await setImmediate();
   assert.deepEqual(ctx.root.dataset,{krEnabled:'false',krPerformance:'true',krFastChat:'true',krCompact:'true',krHideRecommended:'true',krTextOnly:'true',krAccent:'violet'});
   assert.deepEqual([...ctx.values],[['--kr-chat-width','440px'],['--kr-font-size','12px']]);
   assert.equal(ctx.reads(),1);assert.equal(ctx.disconnected(),true);
+});
+
+test('early theme holds the first paint until saved settings are applied',async()=>{
+  let finishRead;
+  const ctx=theme({readSettings:()=>new Promise(resolve=>{finishRead=resolve;})});
+  await setImmediate();
+  assert.equal(ctx.root.dataset.krThemePending,'true');
+  assert.equal(ctx.root.dataset.krEnabled,undefined);
+  finishRead({settings:{enabled:true,accent:'blue'}});
+  await setImmediate();
+  assert.equal(ctx.root.dataset.krThemePending,undefined);
+  assert.equal(ctx.root.dataset.krEnabled,'true');
+  assert.equal(ctx.root.dataset.krAccent,'blue');
+});
+
+test('early theme releases the page if extension storage stalls',async()=>{
+  const ctx=theme({readSettings:()=>new Promise(()=>{})});
+  assert.equal(ctx.root.dataset.krThemePending,'true');
+  ctx.reveal();
+  assert.equal(ctx.root.dataset.krThemePending,undefined);
+  assert.equal(ctx.root.dataset.krEnabled,undefined);
 });
 
 test('early theme falls back to defaults after storage failure',async()=>{

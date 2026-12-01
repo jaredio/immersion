@@ -14,7 +14,7 @@
       for(const key of job.consumers){const lease=leases.get(key);if(lease?.job===job){leases.delete(key);consumers.push(lease);}}
       job.consumers.clear();
       // Cache failures must not strand message replies or poison the queue.
-      try{if(!job.cancelled)complete(job.key,result);}catch{globalThis.KickRefinedPerf?.count('preview.cacheErrors');}
+      try{if(!job.cancelled)complete(job.key,result);}catch{/* Replies still need to settle. */}
       for(const lease of consumers)lease.resolve(result);
       drain();
     }

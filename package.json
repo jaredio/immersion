@@ -62,6 +62,6 @@
   },
   "dependencies": {
     "hls.js": "1.6.16",
-    "mux.js": "7.1.0"
+    "mediabunny": "1.66.5"
   }
 }

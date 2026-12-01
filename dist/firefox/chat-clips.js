@@ -281,20 +281,18 @@
     }
     function flush(){
       timer=0;if(disposed||!enabled)return;
-      for(const row of dirty){
+      for(const row of KickRefinedDOM.drainRows(dirty,{includeDetached:true})){
         const previews=byRow.get(row);
-        if(!previews?.size)continue;
         const inChat=list?.contains(row)&&row.hasAttribute('data-index');
-        for(const record of previews.values()){
+        for(const record of previews?.values()||[]){
           globalThis.KickRefinedPerf?.count('chat.clipRecordsChecked');
           const sourceValid=inChat&&row.contains(record.anchor)&&parseClip(record.anchor.href)?.id===record.clip.id;
           if(!record.workspace&&!record.imported&&(!sourceValid||!record.host.isConnected)){release(record);continue;}
           if(record.workspace&&!sourceValid)record.placeholder?.remove();
           for(const anchor of record.links)if(!row.contains(anchor)||parseClip(anchor.href)?.id!==record.clip.id){anchor.removeAttribute('data-kr-clip-link');record.links.delete(anchor);}
         }
-      }
-      for(const row of KickRefinedDOM.drainRows(dirty)){
-        if(!list?.contains(row)||!row.hasAttribute('data-index'))continue;
+
+        if(!inChat)continue;
         const seen=new Set(byRow.get(row)?.keys());
         for(const anchor of KickRefinedDOM.links(row,'clips')){
           const clip=parseClip(anchor.href);if(!clip)continue;
@@ -312,7 +310,7 @@
       const row=node.closest('[data-index]');if(row)dirty.add(row);
       for(const child of node.querySelectorAll('[data-index]'))dirty.add(child);
     }
-    const subscription=KickRefinedDOM.subscribeChat({onContainer:refresh,onRows:rows=>{for(const row of rows)dirty.add(row);schedule();},attributes:['href','src','data-index']});
+    const subscription=KickRefinedDOM.subscribeChat({kind:'clips',onContainer:refresh,onRows:rows=>{for(const row of rows)dirty.add(row);schedule();},attributes:['href','src','data-index']});
     function refresh(){
       if(disposed)return;
       const next=enabled&&observeChat?KickRefinedDOM.chat:null;

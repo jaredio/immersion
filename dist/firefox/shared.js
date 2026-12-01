@@ -70,7 +70,7 @@
     }
     const sizes=Object.create(null);for(const slug of channels)if(Number.isFinite(source.sizes?.[slug]))sizes[slug]=Math.max(2,Math.min(6,Math.round(source.sizes[slug])));
     const playerModes=Object.create(null);for(const slug of channels)if(['full','embed'].includes(source.playerModes?.[slug]))playerModes[slug]=source.playerModes[slug];
-    return { channels, sizes, playerModes, playerMode:source.playerMode==='embed'?'embed':'full',mixAudio:source.mixAudio===true, layout: ['grid', 'focus', 'columns'].includes(source.layout) ? source.layout : 'grid', chat: channels.includes(source.chat) ? source.chat : channels[0] || '', chatVisible: source.chatVisible !== false, focus: channels.includes(source.focus) ? source.focus : channels[0] || '', focusSize: Number.isFinite(source.focusSize) ? Math.max(45,Math.min(80,Math.round(source.focusSize))) : 74 };
+    return { channels, sizes, playerModes, playerMode:source.playerMode==='embed'?'embed':'full',mixAudio:source.mixAudio===true, suspendOffscreen:source.suspendOffscreen===true, layout: ['grid', 'focus', 'columns'].includes(source.layout) ? source.layout : 'grid', chat: channels.includes(source.chat) ? source.chat : channels[0] || '', chatVisible: source.chatVisible !== false, focus: channels.includes(source.focus) ? source.focus : channels[0] || '', focusSize: Number.isFinite(source.focusSize) ? Math.max(45,Math.min(80,Math.round(source.focusSize))) : 74 };
   }
   function multiURL(input) {
     const state = multiState(input), url = new URL('https://kick.com/');
@@ -80,6 +80,7 @@
     url.searchParams.set('immersion-player',state.playerMode);
     if(Object.keys(state.playerModes).length)url.searchParams.set('immersion-players',JSON.stringify(state.playerModes));
     if(state.mixAudio)url.searchParams.set('immersion-mix','1');
+    if(state.suspendOffscreen)url.searchParams.set('immersion-suspend','1');
     if(Object.keys(state.sizes).length)url.searchParams.set('immersion-tiles',JSON.stringify(state.sizes));
     if (!state.chatVisible) url.searchParams.set('refined-hide-chat', '1');
     return url.href;
@@ -122,5 +123,13 @@
       return text+decoder.decode();
     }finally{signal?.removeEventListener('abort',stop);reader.releaseLock();}
   }
-  globalThis.KickRefined = Object.freeze({ defaults, normalize, channelSlug, api, chatEmbedCSS, chatEmbedMessage, multiState, multiURL, channelDetails, readText });
+  const featureLoads=new Map();
+  function loadFeature(file){
+    if(!featureLoads.has(file))featureLoads.set(file,Promise.resolve().then(()=>import(api.runtime.getURL(file))).catch(error=>{
+      featureLoads.delete(file);
+      throw error;
+    }));
+    return featureLoads.get(file);
+  }
+  globalThis.KickRefined = Object.freeze({loadFeature, defaults, normalize, channelSlug, api, chatEmbedCSS, chatEmbedMessage, multiState, multiURL, channelDetails, readText });
 })();

@@ -59,8 +59,19 @@
       const href=location.origin+new URL(row.href).pathname;
       return {...row,key:href,href,order,clock:search.duration(row.duration),date:row.created?previewDate.format(row.created):''};
     }
+    let searchLoad,searchUnavailable=false;
+    function mediaSearch(){
+      if(globalThis.KickRefinedSearch)return KickRefinedSearch;
+      if(!searchLoad&&!searchUnavailable&&globalThis.KickRefined?.loadFeature){
+        searchLoad=KickRefined.loadFeature('search.js').catch(()=>{searchUnavailable=true;}).finally(()=>{
+          searchLoad=null;
+          if(current)(onChange||refresh)();
+        });
+      }
+      return null;
+    }
     function loadCatalog(slug,tab,append=false){
-      const search=globalThis.KickRefinedSearch;if(!search?.create)return null;
+      const search=mediaSearch();if(!search?.create)return searchLoad?{status:'loading',rows:[],more:false}:null;
       const sort=tab==='clips'&&catalogSort==='views'?'views':'recent',key=`${tab}:${sort}`;
       let record=catalogs.get(key);
       if(record&&(!append||!record.more||record.status==='loading'))return record;
@@ -73,8 +84,8 @@
       return record;
     }
     function loadPreview(slug,type){
-      const search=globalThis.KickRefinedSearch;
-      if(!search?.create)return null;
+      const search=mediaSearch();
+      if(!search?.create)return searchLoad?{status:'loading',rows:[]}:null;
       if(previews.has(type))return previews.get(type);
       const preview={service:search.create(),status:'loading',rows:[]};
       previews.set(type,preview);

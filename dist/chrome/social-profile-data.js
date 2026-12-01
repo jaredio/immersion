@@ -93,11 +93,60 @@
     if(!canonical||canonical.provider!==item.provider||canonical.id!==item.id&&!(item.provider==='youtube'&&canonical.href.includes('/channel/'))||!title||/^(?:log\s?in|sign\s?in)$/i.test(title.trim()))throw Error('Profile unavailable');
     return {...item,author:text(title.replace(/\s*(?:[-|·]\s*)?(?:YouTube|Twitch|Facebook)\s*$/i,''),100)||item.handle,avatar:image(meta.get('og:image')||meta.get('twitter:image'),item.provider),banner:'',description:text(meta.get('og:description')||meta.get('description')||meta.get('twitter:description'),3000),stats:{},posts:[]};
   }
+  function xVerification(user){
+    return {verified:user?.verification?.verified===true||user?.verified===true,
+      verificationType:['organization','government'].includes(user?.verification?.type)?user.verification.type:'individual'};
+  }
+  function xMedia(entry){
+    if(entry.possibly_sensitive)return [];
+    const {all,photos,videos}=entry.media||{};
+    const sources=Array.isArray(all)&&all.length?all:[
+      ...(Array.isArray(photos)?photos.map(photo=>({...photo,type:'photo'})):[]),
+      ...(Array.isArray(videos)?videos.map(video=>({...video,type:'video'})):[])
+    ];
+    return sources.slice(0,8).flatMap(source=>{
+      const kind=source?.type==='photo'?'photo':['video','gif'].includes(source?.type)?'video':'';
+      const thumbnail=image(kind==='photo'?source?.url:source?.thumbnail_url,'x');
+      return thumbnail&&kind?[{image:thumbnail,kind}]:[];
+    });
+  }
+  function xTimeline(value,item){
+    if(value?.code!==200||!Array.isArray(value.results))throw Error('Posts unavailable');
+    const posts=[],media=[],reposts=[],seen=new Set(),{count}=KickRefinedMediaData;
+    for(const entry of value.results.slice(0,20)){
+      const author=entry?.author,reposter=entry?.reposted_by;
+      if(typeof author?.screen_name!=='string'||author.protected)continue;
+      if(reposter?typeof reposter.screen_name!=='string'||reposter.screen_name.toLowerCase()!==item.id||reposter.protected:
+        author.screen_name.toLowerCase()!==item.id)continue;
+      const status=KickRefinedXData.parse(`https://x.com/${author.screen_name}/status/${entry.id}`);
+      if(!status||status.id!==entry.id)continue;
+      const key=`${reposter?'repost':'post'}:${status.id}`;
+      if(seen.has(key))continue;
+      const attachments=xMedia(entry),preview=attachments[0];
+      const title=text(entry.text,1000).trim()||(preview?(preview.kind==='video'?'Video post':'Photo post'):'');
+      if(!title)continue;
+      const timestamp=entry.created_timestamp;
+      const publishedAt=Number.isSafeInteger(timestamp)&&timestamp>0&&timestamp<253402300800?timestamp*1000:0;
+      seen.add(key);
+      const post={href:status.href,title,image:preview?.image||'',publishedAt,
+        author:{handle:status.handle,name:text(author.name,100)||status.handle,avatar:image(author.avatar_url,'x'),...xVerification(author)},
+        reposts:count(entry.reposts??entry.retweets),likes:count(entry.likes),views:count(entry.views)
+      };
+      if(reposter)reposts.push(post);
+      else{
+        if(!entry.replying_to)posts.push(post);
+        for(const attachment of attachments)media.push({href:status.href,title,publishedAt,...attachment});
+      }
+    }
+    const newest=(rows,limit)=>rows.sort((a,b)=>b.publishedAt-a.publishedAt).slice(0,limit);
+    return {posts:newest(posts,3),media:newest(media,6),reposts:reposts.slice(0,3)};
+  }
   function post(value,provider){
+    if(provider==='x')return globalThis.KickRefinedXData?.parse(value)?.href||'';
     try{const url=new URL(value);if(url.protocol!=='https:'||url.username||url.password||url.port)return '';const host=url.hostname.replace(/^www\./,'');
       if(provider==='youtube'&&host==='youtube.com'){const short=/^\/shorts\/([\w-]{11})\/?$/.exec(url.pathname),id=short?.[1]||url.pathname==='/watch'&&url.searchParams.get('v');return /^[\w-]{11}$/.test(id||'')?`https://www.youtube.com/${short?'shorts/':'watch?v='}${id}`:'';}
       return provider==='instagram'&&host==='instagram.com'&&/^\/(?:p|reel)\/[-\w]{1,40}\/?$/.test(url.pathname)||provider==='tiktok'&&host==='tiktok.com'&&/^\/@[\w.-]{1,32}\/video\/\d{10,25}\/?$/.test(url.pathname)?url.href:'';
     }catch{return '';}
   }
-  globalThis.KickRefinedSocialData=Object.freeze({parse,image,instagram,discord,tiktokEmbed,youtube,page,post});
+  globalThis.KickRefinedSocialData=Object.freeze({parse,image,instagram,discord,tiktokEmbed,youtube,page,post,xVerification,xTimeline});
 })();

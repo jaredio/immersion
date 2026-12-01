@@ -100,6 +100,16 @@ try{
  await workspace.locator('iframe[name="kick-refined-full:alpha"]').contentFrame().locator('video').waitFor({state:'attached'});
  const retried=frameFor('alpha');if(engine==='firefox')for(const file of ['stream-clock.js','performance.js','player-dom.js','full-player-frame.js','player-controls.js','player-frame.js'])await retried.addScriptTag({path:`extension/${file}`});
  await retried.waitForSelector('[data-kr-full-player-root]');await workspace.getByRole('button',{name:'Switch alpha to standard embed',exact:true}).waitFor({state:'visible'});
+ const alphaTile=workspace.locator('.multi-tile[data-channel=alpha]'),betaTile=workspace.locator('.multi-tile[data-channel=beta]');
+ await workspace.getByRole('checkbox',{name:'Unload offscreen muted streams'}).check();
+ for(const tile of [alphaTile,betaTile])await tile.evaluate(node=>{node.style.transform='translateY(4000px)';});
+ await alphaTile.locator('iframe').waitFor({state:'detached'});
+ assert.equal(await alphaTile.getAttribute('data-player-state'),'suspended');
+ assert.equal(await betaTile.locator('iframe').count(),1,'offscreen audio retains its existing player');
+ await alphaTile.evaluate(node=>{node.style.transform='';});
+ await alphaTile.locator('iframe').waitFor();
+ await betaTile.evaluate(node=>{node.style.transform='';});
+ await workspace.getByRole('checkbox',{name:'Unload offscreen muted streams'}).uncheck();
  await mkdir('artifacts',{recursive:true});await workspace.screenshot({path:`artifacts/${engine}-full-players.png`});
  await workspace.getByRole('combobox',{name:'Player mode',exact:true}).selectOption('embed');assert.equal(page.frames().some(frame=>frame.url().includes('immersion-frame=full')),false,'switching modes disposes full player pages');
  await workspace.getByRole('button',{name:'Use full player for beta',exact:true}).click();

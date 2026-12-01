@@ -4,7 +4,8 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 
 const media=await readFile('extension/media-data.js','utf8'),source=await readFile('extension/social-profile-data.js','utf8');
-const context=vm.createContext({URL});vm.runInContext(media,context);vm.runInContext(source,context);
+const xPosts=await readFile('extension/x-post-data.js','utf8');
+const context=vm.createContext({URL});vm.runInContext(media,context);vm.runInContext(xPosts,context);vm.runInContext(source,context);
 const data=context.KickRefinedSocialData;
 const embed=user=>`<script type="application/json">${JSON.stringify({contextJSON:JSON.stringify({context:user})})}</script>`;
 const user={username:'creator',full_name:'Creator Name',is_verified:true,profile_pic_url:'https://scontent.cdninstagram.com/avatar.jpg',biography:'Actual bio <script>literal text</script>',followers_count:1234,following_count:0,posts_count:12,graphql_media:[{shortcode_media:{shortcode:'ABC_123',display_url:'https://scontent.cdninstagram.com/post.jpg',owner:{username:'creator'},edge_media_to_caption:{edges:[{node:{text:'A public post'}}]}}}]};
@@ -42,8 +43,8 @@ test('public profile pages validate the canonical account and decode metadata as
 });
 
 async function worker(fetch){
-  let listener;const handlers=[],context=vm.createContext({URL,AbortController,TextDecoder,setTimeout,clearTimeout,chrome:{runtime:{id:'extension',onMessage:{addListener:fn=>{listener=fn;handlers.push(fn);}}}},fetch});
-  for(const file of ['shared','preview-queue','media-data','social-profile-data','social-profile-background'])vm.runInContext(await readFile(`extension/${file}.js`,'utf8'),context);
+  let listener;const handlers=[],context=vm.createContext({URL,AbortController,AbortSignal,TextDecoder,setTimeout,clearTimeout,chrome:{runtime:{id:'extension',onMessage:{addListener:fn=>{listener=fn;handlers.push(fn);}}}},fetch});
+  for(const file of ['shared','preview-queue','x-post-data','media-data','social-profile-data','social-profile-background'])vm.runInContext(await readFile(`extension/${file}.js`,'utf8'),context);
   const sender={id:'extension',tab:{id:1},url:'https://kick.com/creator'};
   return {listener,sender,advance:ms=>vm.runInContext(`Date.now=()=>${Date.now()+ms}`,context),cancel:requestId=>handlers.forEach(fn=>fn({type:'immersion:preview-cancel',requestId},sender,()=>{})),ask:(href,patch={})=>new Promise(resolve=>listener({type:'immersion:social-profile',href,...patch},sender,resolve))};
 }
@@ -119,6 +120,99 @@ test('X hovers tolerate independently available v2 and legacy profile routes wit
   assert.equal((await service.ask('https://x.com/creator')).ok,false,'neither fallback can bypass account identity validation');
   const requests=[],limited=await worker(async url=>{requests.push(url);return new Response('',{status:429,headers:{'Retry-After':'60'}});});
   assert.equal((await limited.ask('https://x.com/creator')).ok,false);assert.deepEqual(requests,['https://api.fxtwitter.com/2/profile/creator'],'a provider rate limit must not trigger alternate-route requests');
+});
+
+test('X activity separates authored posts, media, and attributable reposts',()=>{
+  const item=data.parse('https://x.com/Creator');
+  const entry=(id,created_timestamp,patch={})=>({id,created_timestamp,author:{screen_name:'Creator'},text:'A recent post',...patch});
+  const {posts:result,media,reposts}=data.xTimeline({code:200,results:[
+    entry('1',20),
+    entry('10',40,{author:{screen_name:'Another'}}),
+    entry('11',40,{author:{screen_name:'Creator',protected:true}}),
+    entry('12',40,{replying_to:{screen_name:'Another'},media:{photos:[{url:'https://pbs.twimg.com/media/reply.jpg'}]}}),
+    entry('13',40,{reposted_by:{screen_name:'Another'}}),
+    entry('14',35,{author:{screen_name:'Another',name:'Another Account',avatar_url:'https://pbs.twimg.com/profile_images/3/avatar.jpg',verification:{verified:true,type:'organization'}},reposted_by:{screen_name:'Creator'},media:{photos:[{url:'https://pbs.twimg.com/media/repost.jpg'}]}}),
+    entry('15',50,{author:{screen_name:'Different'},reposted_by:{screen_name:'Creator'}}),
+    entry('bad',40),
+    entry('2',30,{text:'Literal <script> text',reposts:0,likes:13,views:'1200',media:{photos:[{url:'https://pbs.twimg.com/media/example.jpg'},{url:'https://pbs.twimg.com/media/example-2.jpg'}]}}),
+    entry('2',29),
+    entry('3',10,{text:'',retweets:3,likes:-1,media:{videos:[{thumbnail_url:'https://pbs.twimg.com/media/poster.jpg'}]}}),
+    entry('4',5)
+  ]},item);
+  assert.deepEqual(Array.from(result,post=>post.href),['2','1','3'].map(id=>`https://x.com/Creator/status/${id}`));
+  assert.equal(result[0].title,'Literal <script> text');assert.equal(result[0].publishedAt,30000);
+  assert.equal(result[0].image,'https://pbs.twimg.com/media/example.jpg');assert.equal(result[2].title,'Video post');
+  assert.deepEqual([result[0].reposts,result[0].likes,result[0].views],[0,13,1200]);
+  assert.deepEqual([result[2].reposts,result[2].likes,result[2].views],[3,null,null]);
+  assert.deepEqual(Array.from(media,post=>post.href),['12','2','2','3'].map(id=>`https://x.com/Creator/status/${id}`));
+  assert.deepEqual(Array.from(media,post=>post.kind),['photo','photo','photo','video']);
+  assert.deepEqual(Array.from(reposts,post=>post.href),['https://x.com/Another/status/14','https://x.com/Different/status/15']);
+  assert.equal(reposts[0].author.name,'Another Account');
+  assert.equal(reposts[0].author.avatar,'https://pbs.twimg.com/profile_images/3/avatar.jpg');
+  assert.equal(reposts[0].author.verificationType,'organization');
+  assert.equal(data.post('https://x.com.evil.test/creator/status/2','x'),'');
+});
+
+test('X timelines share a fixed cookie-free request while keeping the profile available',async()=>{
+  const calls=[];
+  let fail=false;
+  const service=await worker(async(url,options)=>{
+    calls.push([url,options]);
+    if(url.includes('/statuses?'))return fail?new Response('',{status:503}):Response.json({
+      code:200,results:[{id:'555',text:'Update',author:{screen_name:'Creator'},created_timestamp:100}]
+    });
+    if(url.includes('/media?'))return Response.json({
+      code:200,results:[{id:'444',author:{screen_name:'Creator'},created_timestamp:90,media:{photos:[{url:'https://pbs.twimg.com/media/older.jpg'}]}}]
+    });
+    return Response.json({code:200,user:{screen_name:'Creator',name:'Creator',statuses:1}});
+  });
+  const opts={type:'immersion:x-profile-posts'},href='https://x.com/Creator';
+  assert.equal((await service.ask(href)).ok,true);
+  assert.equal(calls.length,1,'the profile does not wait for the timeline');
+  const results=await Promise.all([service.ask(href,opts),service.ask('https://twitter.com/creator',opts)]);
+  assert.ok(results.every(result=>result.ok&&result.item.posts.length===1));
+  assert.equal(calls.length,2);
+  assert.equal(calls[1][0],'https://api.fxtwitter.com/2/profile/Creator/statuses?count=12');
+  assert.equal(calls[1][1].credentials,'omit');
+  assert.equal(calls[1][1].redirect,'error');
+  assert.equal((await service.ask('https://instagram.com/Creator',opts)).ok,false);
+  assert.equal(calls.length,2);
+  const media=await service.ask(href,{...opts,view:'media'});
+  assert.equal(media.item.timeline.media[0].href,'https://x.com/Creator/status/444');
+  assert.equal(calls[2][0],'https://api.fxtwitter.com/2/profile/Creator/media?count=12');
+  fail=true;
+  assert.equal((await service.ask('https://x.com/another',opts)).ok,false);
+  assert.equal((await service.ask(href)).item.author,'Creator');
+});
+
+test('X recovers verified profile metadata from the public timeline when both account routes miss',async()=>{
+  const calls=[],author={screen_name:'Creator',name:'Creator Name',statuses:146,followers:427,banner_url:'https://pbs.twimg.com/profile_banners/123/456',verification:{verified:true,type:'organization'}};
+  const service=await worker(async url=>{
+    calls.push(url);
+    if(url.endsWith('/profile/creator/statuses'))return Response.json({code:200,results:[
+      {id:'123',text:'Wrong profile',author:{...author,screen_name:'Other'}},
+      {id:'456',text:'Actual update',author}
+    ]});
+    return Response.json({code:404},{status:404});
+  });
+  const result=await service.ask('https://x.com/Creator');
+  assert.equal(result.ok,true);
+  assert.equal(result.item.author,'Creator Name');
+  assert.equal(result.item.stats.followers,427);
+  assert.equal(result.item.banner,author.banner_url);
+  assert.equal(result.item.verificationType,'organization');
+  assert.deepEqual(Array.from(result.item.timeline.posts,post=>post.href),['https://x.com/Creator/status/456']);
+  assert.deepEqual(calls,['/2/profile/Creator','/Creator','/2/profile/Creator/statuses?count=12','/2/profile/Creator/statuses','/2/profile/creator/statuses'].map(path=>'https://api.fxtwitter.com'+path));
+});
+
+test('Discord missing invites are distinguished from temporary provider errors',async()=>{
+  const service=await worker(async url=>url.includes('/missing?')
+    ?Response.json({code:10006,message:'Unknown Invite'},{status:404})
+    :new Response('',{status:503}));
+  assert.equal((await service.ask('https://discord.gg/missing')).reason,'invite-not-found');
+  const transient=await service.ask('https://discord.gg/temporary');
+  assert.equal(transient.ok,false);
+  assert.equal(transient.reason,undefined);
 });
 
 test('Instagram requests normalize uppercase Kick handles before fetching the profile embed',async()=>{

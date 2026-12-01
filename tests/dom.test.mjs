@@ -82,6 +82,21 @@ test('subscribers retain independent row sets and requested attribute filters',(
   assert.deepEqual(seen,[[link],[link],[image]]);
 });
 
+test('embed subscribers skip emote-only changes while clips still see native thumbnails',()=>{
+  const s=setup(),r=row(),seen=[];
+  r.value.closest=selector=>selector==='button'?null:r.value;
+  const element=tag=>({nodeType:1,closest:selector=>selector==='button'?null:r.value,
+    matches:selector=>selector.split(',').includes(tag),querySelector:()=>null,querySelectorAll:()=>[]});
+  for(const kind of ['clips','links'])s.api.subscribeChat({kind,onRows:rows=>seen.push([kind,...rows])}).setEnabled(true);
+  s.chat([{...mutation(r.value),addedNodes:[element('img')]}]);
+  assert.equal(seen.length,0);
+  s.chat([{...mutation(r.value),addedNodes:[element('button')]}]);
+  assert.deepEqual(seen,[['clips',r.value]]);
+  seen.length=0;
+  s.chat([{...mutation(r.value),addedNodes:[element('a')]}]);
+  assert.deepEqual(seen,[['clips',r.value],['links',r.value]]);
+});
+
 test('a subscriber disposed during dispatch is skipped and callback errors do not stop peers',()=>{
   const s=setup(),r=row();let calls=0,second;
   s.api.subscribeChat({onRows(){second.destroy();throw Error('subscriber failed');}}).setEnabled(true);

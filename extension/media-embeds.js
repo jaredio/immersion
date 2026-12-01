@@ -63,17 +63,15 @@
       for(const event of ['click','dblclick','keydown','keyup'])shadow.addEventListener(event,event=>event.stopPropagation());
     }
     function flush(){timer=0;if(disposed)return;
-      for(const row of dirty){
+      for(const row of KickRefinedDOM.drainRows(dirty,{includeDetached:true})){
         const previews=byRow.get(row);
-        if(!previews?.size)continue;
         const inChat=list?.contains(row)&&row.hasAttribute('data-index');
-        for(const record of previews.values()){
+        for(const record of previews?.values()||[]){
           globalThis.KickRefinedPerf?.count('chat.mediaRecordsChecked');
           for(const link of record.links)if(!row.contains(link)||data.parse(link.href)?.key!==record.key){link.removeAttribute('data-kr-media-link');record.links.delete(link);}
           if(!inChat||!row.contains(record.host)||!record.links.size||!allowed(record.item))release(record);
         }
-      }
-      for(const row of KickRefinedDOM.drainRows(dirty)){if(!list?.contains(row)||!row.hasAttribute('data-index'))continue;const seen=new Set(byRow.get(row)?.keys());for(const anchor of KickRefinedDOM.links(row,'media')){
+if(!inChat)continue;const seen=new Set(byRow.get(row)?.keys());for(const anchor of KickRefinedDOM.links(row,'media')){
         const item=data.parse(anchor.href);if(!item||!allowed(item))continue;
         const existing=byRow.get(row)?.get(item.key);if(existing){existing.links.add(anchor);if(existing.loaded)anchor.setAttribute('data-kr-media-link','');continue;}
         if(seen.size>=2||records.size>=80)continue;seen.add(item.key);add(row,anchor,item);
@@ -81,7 +79,7 @@
     }
     function queue(node){if(node.nodeType!==1)return;const row=node.closest('[data-index]');if(row)dirty.add(row);for(const child of node.querySelectorAll('[data-index]'))dirty.add(child);}
     function schedule(delay=60){if(!timer&&!disposed&&(media||profiles))timer=KickRefinedDOM.deferChatWork(flush,delay);}
-    const subscription=KickRefinedDOM.subscribeChat({onContainer:()=>refresh(),onRows:rows=>{for(const row of rows)dirty.add(row);schedule();}});
+    const subscription=KickRefinedDOM.subscribeChat({kind:'links',onContainer:()=>refresh(),onRows:rows=>{for(const row of rows)dirty.add(row);schedule();}});
     function refresh(force=false){const next=media||profiles?KickRefinedDOM.chat:null;if(next===list){if(!force)return;for(const record of [...records])if(!allowed(record.item))release(record);dirty.clear();if(list){queue(list);schedule();}return;}for(const record of [...records])release(record);dirty.clear();list=next;if(list){queue(list);schedule();}}
     subscription.setEnabled(media||profiles);refresh();
     return {setOptions(next){if(media===next.media&&profiles===next.profiles)return;media=!!next.media;profiles=!!next.profiles;KickRefinedDOM.cancelChatWork(timer);timer=0;subscription.setEnabled(media||profiles);refresh(true);},destroy(){disposed=true;document.removeEventListener('visibilitychange',resumePreviews);deferred.clear();KickRefinedDOM.cancelChatWork(timer);subscription.destroy();visibility.disconnect();for(const record of [...records])release(record);dirty.clear();hidden.remove();}};

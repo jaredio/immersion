@@ -66,7 +66,9 @@
       if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button>0)return;
       if((row.type==='clip'||row.type==='vod')&&onPreview){
         event.preventDefault();
-        try{if(await onPreview(row,event.target.closest('a'))===false)throw Error('Preview unavailable');if(!destroyed)$('.notice').hidden=true;}
+        const opener=event.target.closest('a'),selector=opener?.classList.contains('thumb')?'.thumb':'a.title';
+        const restoreFocus=()=>nodes.get(row.key)?.node.querySelector(selector)?.focus({preventScroll:true});
+        try{if(await onPreview(row,opener,restoreFocus)===false)throw Error('Preview unavailable');if(!destroyed) $('.notice').hidden=true;}
         catch{if(!destroyed){$('.notice').hidden=false;setText($('.notice'),`Could not open this ${row.type==='vod'?'recording':'clip'}. Try again or open its link in a new tab.`);}}
         return;
       }
