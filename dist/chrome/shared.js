@@ -124,6 +124,20 @@
     }finally{signal?.removeEventListener('abort',stop);reader.releaseLock();}
   }
   const featureLoads=new Map();
+  function videoChannelID(data,slug){
+    return typeof data?.slug==='string'&&data.slug.toLowerCase()===slug.toLowerCase()&&Number.isSafeInteger(data.id)&&data.id>0?data.id:null;
+  }
+  function vodThumbnail(value,id){
+    try{
+      if(typeof value!=='string'||value.length>4096)return '';
+      const url=new URL(value);
+      if(url.protocol!=='https:'||url.username||url.password||url.port||!(url.hostname==='kick.com'||url.hostname.endsWith('.kick.com')))return '';
+      // Kick's channel thumbnail tracks the live stream, even in the legacy VOD feed.
+      if(/^\/api\/v1\/channels\/\d+\/thumbnail\.jpe?g$/i.test(url.pathname))return '';
+      const owner=/^\/api\/v1\/videos\/([^/]+)\/thumbnails\//i.exec(url.pathname)?.[1];
+      return owner&&owner.toLowerCase()!==id.toLowerCase()?'':url.href;
+    }catch{return '';}
+  }
   function loadFeature(file){
     if(!featureLoads.has(file))featureLoads.set(file,Promise.resolve().then(()=>import(api.runtime.getURL(file))).catch(error=>{
       featureLoads.delete(file);
@@ -131,5 +145,5 @@
     }));
     return featureLoads.get(file);
   }
-  globalThis.KickRefined = Object.freeze({loadFeature, defaults, normalize, channelSlug, api, chatEmbedCSS, chatEmbedMessage, multiState, multiURL, channelDetails, readText });
+  globalThis.KickRefined = Object.freeze({loadFeature, defaults, normalize, channelSlug, api, chatEmbedCSS, chatEmbedMessage, multiState, multiURL, channelDetails, readText, videoChannelID, vodThumbnail });
 })();

@@ -72,7 +72,26 @@ try{
  assert.equal(await library.getByText('No videos match these filters.',{exact:true}).count(),1);
  for(const node of await page.locator('#native-filters input,#native-filters button,#native-filters p,main article').all())assert.equal(await node.isVisible(),false);
  await library.getByRole('searchbox',{name:'Find a video',exact:true}).fill('');
- await library.getByRole('button',{name:'List',exact:true}).click();assert.equal(await library.locator('.items').getAttribute('data-view'),'list');await library.getByRole('link',{name:'Clips',exact:true}).click();assert.equal(await library.locator('.items .card').count(),6);assert.equal(await library.locator('.items').getAttribute('data-view'),'list');await library.getByRole('button',{name:'Grid',exact:true}).click();
+ await library.getByRole('button',{name:'List',exact:true}).click();
+ for(const tab of ['Videos','Clips']){
+  await library.getByRole('link',{name:tab,exact:true}).click();
+  assert.equal(await library.locator('.items').getAttribute('data-view'),'list');
+  for(const width of [1360,390]){
+   await page.setViewportSize({width,height:1000});
+   const row=library.locator('.items .card').first();
+   await row.scrollIntoViewIfNeeded();
+   const separated=await row.evaluate(node=>{
+    const popout=node.querySelector('.library-popout').getBoundingClientRect();
+    const watch=node.querySelector('.watch').getBoundingClientRect();
+    const title=node.querySelector('.title').getBoundingClientRect();
+    return popout.width>0&&watch.width>0&&title.right<=watch.left&&watch.right<popout.left&&Math.abs(watch.top-popout.top)<1;
+   });
+   assert.ok(separated,`${tab} list actions have separate space at ${width}px`);
+  }
+ }
+ assert.equal(await library.locator('.items .card').count(),6);
+ await page.setViewportSize({width:1360,height:1000});
+ await library.getByRole('button',{name:'Grid',exact:true}).click();
  await library.locator('.watch').first().click();assert.equal(await page.evaluate(()=>watched.length),1);await library.locator('.items .title').first().click();assert.ok((await page.evaluate(()=>navigationCalls)).some(path=>path.includes('/clips/')));await library.locator('.items .card').first().dispatchEvent('dragstart');assert.equal(await page.evaluate(()=>dragged.length),1);
  for(const width of [1360,760,390]){await page.setViewportSize({width,height:1000});assert.equal(await library.evaluate(node=>node.scrollWidth<=node.clientWidth+1),true,'library fits each viewport');}
  await page.setViewportSize({width:1360,height:1000});await library.getByRole('link',{name:'Videos',exact:true}).click();await library.getByRole('button',{name:'Grid',exact:true}).click();await page.screenshot({path:`artifacts/channel-recordings-${engine}.png`,fullPage:true});
@@ -104,9 +123,14 @@ try{
   const clip=(id,title,duration,views)=>({id:`clip_${String(id).padStart(26,'0')}`,title,duration,views,created_at:'2026-11-10T18:00:00Z'});
   return route.fulfill({json:sort==='view'?{clips:[clip(2,'Popular result',75,1000)]}:cursor?{clips:[clip(3,'Alphabetical result',15,5)]}:{clips:[clip(1,'Newest result',48,7)],nextCursor:'next'}});
  });
- await page.route('https://kick.com/api/v2/channels/nickwhite/videos',route=>route.fulfill({json:[{
-  session_title:'Public recording',duration:180000,views:16,video:{uuid:'00000000-0000-0000-0000-000000000001',created_at:'2026-11-10T18:00:00Z',status:'public'}
- }]}));
+ const recentVOD='00000000-0000-0000-0000-000000000001',pinnedVOD='00000000-0000-0000-0000-000000000099';
+ const vodThumbnail=id=>`https://web.kick.com/api/v1/videos/${id}/thumbnails/90000.jpeg`;
+ const recording=(id,title,day,pinned)=>({id,title,duration:180,viewer_count:pinned?4:16,start_time:`2026-11-${day}T18:00:00Z`,status:'public',is_pinned:pinned,channel:{slug:'nickwhite'},thumbnail:{src:vodThumbnail(id)}});
+ await page.route('https://kick.com/api/v2/channels/nickwhite',route=>route.fulfill({json:{slug:'nickwhite',id:42}}));
+ await page.route('https://web.kick.com/api/v1/channels/42/videos',route=>route.fulfill({headers:{'access-control-allow-origin':'https://kick.com'},json:{data:[
+  recording(recentVOD,'Public recording','10',false),recording(pinnedVOD,'Older pinned recording','01',true)
+ ]}}));
+ await page.route('https://web.kick.com/api/v1/videos/**',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="green"/></svg>'}));
  // The earlier overview fixture already cached the most-viewed feed.
  await page.addScriptTag({path:'extension/search.js'});
  await page.route('https://kick.com/nickwhite/schedule',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><body><nav>Kick navigation</nav><main><div data-testid="schedule-viewer-page"><button>Next week</button></div></main></body></html>'}));
@@ -134,6 +158,18 @@ try{
  assert.deepEqual(await library.locator('.items .title').allTextContents(),['Alphabetical result']);
  await library.getByRole('link',{name:'Videos',exact:true}).click();
  await library.getByRole('link',{name:'Public recording',exact:true}).waitFor();
+ for(const sort of ['recent','views','title']){
+  await library.getByRole('combobox',{name:'Library sort',exact:true}).selectOption(sort);
+  assert.deepEqual(await library.locator('.items .title').allTextContents(),['Older pinned recording','Public recording']);
+ }
+ for(const view of ['Grid','List']){
+  await library.getByRole('button',{name:view,exact:true}).click();
+  assert.equal(await library.locator('.pin-badge').textContent(),'Pinned');
+  const thumbnails=await library.locator('.items .thumb img').all();
+  assert.deepEqual(await Promise.all(thumbnails.map(node=>node.getAttribute('src'))),[vodThumbnail(pinnedVOD),vodThumbnail(recentVOD)]);
+ }
+ await library.getByRole('searchbox',{name:'Find a video',exact:true}).fill('Public recording');
+ assert.equal(await library.locator('.pin-badge').count(),0,'pinned recordings still respect the search filter');
  assert.equal(await library.getByRole('heading',{name:'Videos',exact:true}).count(),0);
  assert.equal(await library.getByText(/of \d+ loaded/).count(),0);
  await library.getByRole('link',{name:'About',exact:true}).click();

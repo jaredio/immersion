@@ -23,7 +23,7 @@
   const dirtyDiscoveryCards=new Set(), removedDiscoveryNodes=new Set();
   let dockPosition = '';
   let channelPage=null,clipPreview=null,libraryPlayers=null,previewAudioActive=false;const discovery=globalThis.KickRefinedDiscovery?.create();
-  let searchWindow=null,nativeSearch=null,restoringSearchFocus=false;
+  let searchWindow=null,nativeSearch=null,restoringSearchFocus=false,searchReturnFocus=null;
   let sidebarPreview;
   let currentPath = location.pathname;
   let currentSearch = location.search, currentHash = location.hash;
@@ -141,8 +141,15 @@
       if(event.key==='Escape'){if(palette.open){event.preventDefault();if(drag)endDrag();else closeSearch();}return;}
       if(!palette.open&&['ArrowDown','ArrowUp'].includes(event.key))openNativeSearch(input);
       if(palette.open)navigateSearch(event);handleShortcut(event);
-    },onDetach:()=>{if(palette.open&&searchWindow.mode==='docked')closeSearch();}});
-    document.addEventListener('pointerdown',event=>{if(!palette.open||searchWindow.mode!=='docked'||drag)return;const path=event.composedPath();if(!path.includes(palette)&&!path.includes(nativeSearch.input))closeSearch();},{capture:true,signal:abort.signal});
+    },onDetach:()=>{if(palette.open&&searchWindow.mode==='docked')closeSearch({restoreFocus:false});},onToggle:launcher=>{
+      if(palette.open&&searchWindow.mode==='floating')closeSearch();
+      else openPalette({keepQuery:true,returnFocus:launcher});
+    }});
+    document.addEventListener('pointerdown',event=>{
+      if(!palette.open||searchWindow.mode!=='docked'||drag)return;
+      const path=event.composedPath(),input=nativeSearch.input;
+      if(!path.includes(palette)&&!path.includes(input)&&!path.includes(input?.closest('[data-kr-search-field]')))closeSearch({restoreFocus:false});
+    },{capture:true,signal:abort.signal});
 
     palette.addEventListener('dragover',event=>{if(!drag)return;event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect='none';palette.dataset.cancelDrop='true';});
     palette.addEventListener('dragleave',event=>{if(!palette.contains(event.relatedTarget))delete palette.dataset.cancelDrop;});
@@ -165,7 +172,20 @@
     for (const dialog of [settingsDialog, palette]) {
       dialog.querySelector('.close').addEventListener('click', () => dialog===palette?closeSearch():dialog.close());
       dialog.addEventListener('click', event => { if (event.target === dialog && (event.clientX < dialog.getBoundingClientRect().left || event.clientX > dialog.getBoundingClientRect().right || event.clientY < dialog.getBoundingClientRect().top || event.clientY > dialog.getBoundingClientRect().bottom)) (dialog===palette?closeSearch():dialog.close()); });
-      dialog.addEventListener('close', () => { if(dialog===palette&&!palette.open){clearTimeout(searchTimer);searchService?.cancel();searchBusy=false;searchRevision++;nativeSearch.expanded(false);placeToolbar();}if (previousFocus?.isConnected){restoringSearchFocus=true;previousFocus.focus();}restoringSearchFocus=false; });
+      dialog.addEventListener('close', () => {
+        if(palette.open)return;
+        let focus=previousFocus;
+        if(dialog===palette){
+          clearTimeout(searchTimer);searchService?.cancel();searchBusy=false;searchRevision++;
+          nativeSearch.expanded(false);placeToolbar();
+          focus=searchReturnFocus;searchReturnFocus=null;
+        }
+        if(focus?.isConnected){
+          restoringSearchFocus=true;
+          focus.focus({preventScroll:true});
+          restoringSearchFocus=false;
+        }
+      });
     }
     placeToolbar();
   }
@@ -195,16 +215,20 @@
     if (!settingsDialog.open) settingsDialog.showModal();
   }
 
-  function closeSearch(){if(!palette?.open)return;restoringSearchFocus=true;nativeSearch.expanded(false);palette.close();}
+  function closeSearch({restoreFocus=true}={}){
+    if(!palette?.open)return;
+    searchReturnFocus=restoreFocus?previousFocus:null;
+    restoringSearchFocus=true;nativeSearch.expanded(false);palette.close();restoringSearchFocus=false;
+  }
   function navigateSearch(event){
     if(event.isComposing)return;
     if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();selected=Math.max(0,Math.min(shown.length-1,selected+(event.key==='ArrowDown'?1:-1)));highlight();}
     else if(event.key==='Enter'){event.preventDefault();if(shown[selected]){if(event.shiftKey)void watchResult(shown[selected]);else go(shown[selected],{fromKeyboard:true});}}
   }
-  function openPalette() {
+  function openPalette({keepQuery=false,returnFocus}={}) {
     if (settingsDialog.open) settingsDialog.close();
-    previousFocus = shadow.activeElement || document.activeElement;
-    if(!palette.open){collectChannels();selected=0;shadow.querySelector('#channel-search').value='';updateSearch();palette.show();}
+    previousFocus = returnFocus || shadow.activeElement || document.activeElement;
+    if(!palette.open){collectChannels();selected=0;if(!keepQuery)shadow.querySelector('#channel-search').value='';updateSearch();palette.show();}
     searchWindow.open();nativeSearch.expanded(false);placeToolbar();shadow.querySelector('#channel-search').focus();
   }
   function openNativeSearch(input){

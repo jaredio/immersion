@@ -60,7 +60,8 @@
       const views=[...thumbnail.querySelectorAll('span[title]')].map(node=>node.getAttribute('title')).find(value=>/^\d+$/.test(value));
       const stamp=[...card.querySelectorAll('span[title]')].map(node=>node.getAttribute('title')).find(value=>/^\d{1,2}\/\d{1,2}\/\d{4},/.test(value));let created=0;
       const date=/^(\d{1,2})\/(\d{1,2})\/(\d{4}),\s*(\d{1,2}):(\d{2})\s*([AP]M)$/.exec(stamp||'');if(date&&Number(date[1])<=12&&Number(date[2])<=31&&Number(date[4])<=12&&Number(date[5])<60)created=Date.UTC(Number(date[3]),Number(date[1])-1,Number(date[2]),Number(date[4])%12+(date[6]==='PM'?12:0),Number(date[5]));
-      rows.push({key:'vod:'+match[1],type:'vod',slug:channel,title:text(heading?.getAttribute('title')||card.querySelector('h3')?.textContent)||'Untitled recording',href:`https://kick.com/${channel}/videos/${match[1]}`,image:image(thumbnail.querySelector('img[data-thumbnail],img')?.getAttribute('src')),category:text(card.querySelector('a[href^="/category/"]')?.textContent,100),views:count(views),duration:seconds,created});
+      const thumbnailImage=thumbnail.querySelector('img[data-thumbnail]')||thumbnail.querySelector('img');
+      rows.push({key:'vod:'+match[1],type:'vod',slug:channel,title:text(heading?.getAttribute('title')||card.querySelector('h3')?.textContent)||'Untitled recording',href:`https://kick.com/${channel}/videos/${match[1]}`,image:KickRefined.vodThumbnail(thumbnailImage?.getAttribute('src'),match[1]),category:text(card.querySelector('a[href^="/category/"]')?.textContent,100),views:count(views),duration:seconds,created,pinned:!!thumbnail.querySelector('[aria-label="Pinned" i]')});
     }if(!rows.length&&!/video|vod|recording/i.test(doc.querySelector('title')?.textContent||''))throw Error('Kick recordings are unavailable. Try again.');return rows;
   }
   function normalize(raw,type,channel=''){
@@ -90,7 +91,7 @@
   const cache=new Map(),pending=new Map();
   async function read(path,signal,decode){
     signal.throwIfAborted();
-    const url=location.origin+path,hit=cache.get(url);
+    const url=new URL(path,location.origin).href,hit=cache.get(url);
     if(hit?.until>Date.now())return hit.data;
     let request=pending.get(url);
     if(!request){
@@ -127,6 +128,34 @@
     }
   }
   function json(body){try{return JSON.parse(body);}catch{throw Error('Kick search is unavailable. Try again.');}}
+  function scopedChannel(channel,signal){
+    return read(`/api/v2/channels/${channel}`,signal,body=>{
+      const data=json(body),records=Array.isArray(data?.channels)?data.channels:[data];
+      const match=records.slice(0,300).find(record=>slug(record?.slug)===channel);
+      if(!match)throw Error('Kick search is unavailable. Try again.');
+      return match;
+    });
+  }
+  const vodID=/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+  async function publicRecordings(channel,signal){
+    const details=await scopedChannel(channel,signal);
+    const channelID=KickRefined.videoChannelID(details,channel);
+    if(!channelID)throw Error('Recordings unavailable.');
+    return read(`https://web.kick.com/api/v1/channels/${channelID}/videos`,signal,body=>{
+      const list=json(body)?.data;
+      if(!Array.isArray(list))throw Error('Recordings unavailable.');
+      return list.slice(0,300).flatMap(item=>{
+        const id=item?.id;
+        if(!vodID.test(id||'')||item.is_live||item.status!=='public'||slug(item.channel?.slug)!==channel)return [];
+        return [{
+          key:'vod:'+id,type:'vod',slug:channel,href:`https://kick.com/${channel}/videos/${id}`,
+          title:text(item.title)||'Untitled recording',image:KickRefined.vodThumbnail(item.thumbnail?.src,id),
+          category:text(item.category?.name,100),views:count(item.viewer_count),duration:count(item.duration),
+          created:Date.parse(item.start_time)||0,pinned:item.is_pinned===true
+        }];
+      });
+    });
+  }
   function clipPage(channel,sort,time,cursor,signal){
     const params=new URLSearchParams({sort:sort==='views'?'view':'date',time});
     if(cursor)params.set('cursor',cursor);
@@ -174,12 +203,8 @@
         });controller.signal.throwIfAborted();const rows=results.filter(row=>fits(row,q));return {rows,more:false,failedChannels:[]};}
         const tasks=current.progress.filter(item=>retryFailed?item.failed:!item.done);let index=0;
         await Promise.all([0,1].map(async()=>{while(index<tasks.length){const item=tasks[index++];try{
-          const rows=await read(`/api/v2/channels/${item.channel}`,controller.signal,body=>{
-            const data=json(body),records=Array.isArray(data?.channels)?data.channels:[data];
-            const match=records.slice(0,300).find(record=>slug(record?.slug)===item.channel);
-            if(!match)throw Error('Kick search is unavailable. Try again.');
-            return normalize({channels:[match]},'channels');
-          });
+          const match=await scopedChannel(item.channel,controller.signal);
+          const rows=normalize({channels:[match]},'channels');
           if(controller.signal.aborted)return;for(const row of rows)current.rows.set(row.key,row);item.failed=false;item.done=true;
         }catch{if(controller.signal.aborted)return;item.failed=true;}}}));
         if(controller.signal.aborted)throw new DOMException('Cancelled','AbortError');
@@ -191,7 +216,10 @@
       await Promise.all([0,1].map(async()=>{while(index<tasks.length){const item=tasks[index++];try{
         const {rows,next}=q.type==='clips'
           ?await clipPage(item.channel,q.sort,q.time,item.cursor,controller.signal)
-          :await read(`/${item.channel}/videos`,controller.signal,body=>({rows:catalog(body,item.channel),next:''}));
+          :{rows:await publicRecordings(item.channel,controller.signal).catch(()=>{
+            controller.signal.throwIfAborted();
+            return read(`/${item.channel}/videos`,controller.signal,body=>catalog(body,item.channel));
+          }),next:''};
         if(controller.signal.aborted)return;
         for(const row of rows)current.rows.set(row.key,row);item.loaded+=rows.length;item.pages++;item.failed=false;
         item.cursors.add(item.cursor);
@@ -204,15 +232,21 @@
     async function recordings(channel){
       if(disposed||!slug(channel))throw Error('Recordings unavailable.');
       cancel();const controller=new AbortController();active=controller;
+      channel=slug(channel);
+      try{
+        const rows=await publicRecordings(channel,controller.signal);
+        controller.signal.throwIfAborted();
+        return rows;
+      }catch{controller.signal.throwIfAborted();}
       const list=await read(`/api/v2/channels/${channel}/videos`,controller.signal,body=>{
         const data=json(body);if(!Array.isArray(data))throw Error('Recordings unavailable.');return data;
       });
       controller.signal.throwIfAborted();
       return list.slice(0,300).flatMap(item=>{
         const video=item?.video,id=video?.uuid;
-        if(!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id||'')||item.is_live||video.is_private||video.deleted_at||video.is_pruned||video.status&&video.status!=='public')return [];
+        if(!vodID.test(id||'')||item.is_live||video.is_private||video.deleted_at||video.is_pruned||video.status&&video.status!=='public')return [];
         const milliseconds=count(item.duration);
-        return [{type:'vod',href:`https://kick.com/${channel}/videos/${id}`,title:text(item.session_title)||'Untitled recording',image:image(item.thumbnail?.src),category:text(item.categories?.[0]?.name,100),views:count(item.views??video.views),duration:milliseconds===null?null:Math.floor(milliseconds/1000),created:Date.parse(video.created_at)||0}];
+        return [{type:'vod',href:`https://kick.com/${channel}/videos/${id}`,title:text(item.session_title)||'Untitled recording',image:KickRefined.vodThumbnail(video.thumb,id)||KickRefined.vodThumbnail(item.thumbnail?.src,id),category:text(item.categories?.[0]?.name,100),views:count(item.views??video.views),duration:milliseconds===null?null:Math.floor(milliseconds/1000),created:Date.parse(video.created_at)||0}];
       });
     }
     return {search,recordings,cancel,destroy(){disposed=true;cancel();state=null;}};

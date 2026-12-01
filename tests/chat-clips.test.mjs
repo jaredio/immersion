@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 const context=vm.createContext({URL});
+vm.runInContext(await readFile(new URL('../extension/shared.js',import.meta.url),'utf8'),context);
 vm.runInContext(await readFile(new URL('../extension/chat-clips.js',import.meta.url),'utf8'),context);
 const {parseClip,parseVOD,metadata,mediaURL,vodMetadata}=context.KickRefinedClips;
 const id='clip_01M5VG3B8WEFY068DP0GCHKSGW';

@@ -292,9 +292,12 @@
             if(catalog.rows.length||!rows.length)items=catalog.rows.map(row=>({...row,source:native.get(new URL(row.href).pathname)?.source}));
             if(clipArchive)loadMore=catalog.more?()=>{void catalog.load();(onChange||refresh)();}:null;
           }else if(tab==='videos'&&catalog.rows.length){
+            const hasNativeVods=rows.some(row=>row.type==='vod');
             for(const row of catalog.rows){
               const path=new URL(row.href).pathname,source=native.get(path);
-              native.set(path,{...source,...row,key:source?.key||row.key,source:source?.source,image:row.image||source?.image,clock:row.clock||source?.clock,duration:row.duration??source?.duration});
+              // Legacy and current Kick feeds can assign different IDs to the same VOD.
+              if(row.pinned===undefined&&hasNativeVods&&!source)continue;
+              native.set(path,{...source,...row,key:source?.key||row.key,source:source?.source,image:row.image||source?.image,clock:row.clock||source?.clock,duration:row.duration??source?.duration,pinned:row.pinned??source?.pinned});
             }
             items=[...native.values()];
           }

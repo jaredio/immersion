@@ -47,7 +47,27 @@
     const url=new URL(data.source);
     if(url.protocol!=='https:'||url.hostname!=='stream.kick.com'||url.port||url.username||url.password||!url.pathname.endsWith('/media/hls/master.m3u8'))throw Error('Recording unavailable');
     const image=value=>{try{const url=new URL(value);return url.protocol==='https:'&&url.hostname.endsWith('.kick.com')&&!url.port&&!url.username&&!url.password?url.href:'';}catch{return '';}};
-    return {...mediaDetails({views:stream.views??data.views??stream.view_count??data.view_count,created_at:data.created_at??stream.created_at}),src:url.href,title:typeof stream.session_title==='string'?stream.session_title.slice(0,300):'Kick recording',creator:'',credit:vod.channel,duration:Number.isFinite(stream.duration)&&stream.duration>0?stream.duration/1000:0,channelName:typeof channel.user?.username==='string'?channel.user.username.slice(0,80):vod.channel,channelImage:image(channel.user?.profilepic),poster:image(stream.thumbnail?.src)};
+    return {...mediaDetails({views:stream.views??data.views??stream.view_count??data.view_count,created_at:data.created_at??stream.created_at}),src:url.href,title:typeof stream.session_title==='string'?stream.session_title.slice(0,300):'Kick recording',creator:'',credit:vod.channel,duration:Number.isFinite(stream.duration)&&stream.duration>0?stream.duration/1000:0,channelName:typeof channel.user?.username==='string'?channel.user.username.slice(0,80):vod.channel,channelImage:image(channel.user?.profilepic),poster:KickRefined.vodThumbnail(stream.thumbnail?.src,vod.id)};
+  }
+  async function mediaJSON(url,signal){
+    const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal});
+    if(!response.ok)throw Error('Media unavailable');
+    return JSON.parse(await KickRefined.readText(response,{signal,maxBytes:3000000}));
+  }
+  async function loadVOD(vod,signal){
+    try{return vodMetadata(await mediaJSON(`${location.origin}/api/v1/video/${vod.id}`,signal),vod);}
+    catch{signal.throwIfAborted();}
+    // The IDs in Kick's current video feed use the channel-scoped endpoint.
+    const channel=await mediaJSON(`${location.origin}/api/v2/channels/${vod.channel}`,signal);
+    const channelID=KickRefined.videoChannelID(channel,vod.channel);
+    if(!channelID)throw Error('Recording unavailable');
+    const {data}=await mediaJSON(`https://web.kick.com/api/v1/channels/${channelID}/videos/${vod.id}`,signal);
+    if(data?.is_live||data?.status!=='public')throw Error('Recording unavailable');
+    return vodMetadata({
+      uuid:data.id,status:data.status,source:data.recording_url,created_at:data.start_time,
+      livestream:{session_title:data.title,duration:data.duration*1000,views:data.viewer_count,thumbnail:data.thumbnail,
+        channel:{slug:data.channel?.slug,user:{username:data.channel?.username,profilepic:data.channel?.profile_pic}}}
+    },vod);
   }
   let hlsModule;
   function create({enabled=true,onWorkspace=null,onWorkspaceDrag=null,observeChat=true}={}) {
@@ -164,7 +184,7 @@
         let data=cache.get(record.clip.id);
         if(!data||Date.now()-data.time>300000){
           const controller=new AbortController();record.controller=controller;const timeout=setTimeout(()=>controller.abort(),10000);
-          try{const vod=record.clip.kind==='vod',response=await fetch(`${location.origin}/api/${vod?'v1/video':'v2/clips'}/${record.clip.id}`,{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});if(!response.ok)throw Error('Media unavailable');const body=await response.text();if(body.length>3000000)throw Error('Response too large');data={...(vod?vodMetadata(JSON.parse(body),record.clip):metadata(JSON.parse(body),record.clip)),time:Date.now()};cache.set(record.clip.id,data);if(cache.size>50)cache.delete(cache.keys().next().value);}
+          try{const clip=record.clip,signal=controller.signal;data={...(clip.kind==='vod'?await loadVOD(clip,signal):metadata(await mediaJSON(`${location.origin}/api/v2/clips/${clip.id}`,signal),clip)),time:Date.now()};cache.set(clip.id,data);if(cache.size>50)cache.delete(cache.keys().next().value);}
           finally{clearTimeout(timeout);if(record.controller===controller)record.controller=null;}
         }
         if(!valid())return;

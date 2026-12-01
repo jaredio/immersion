@@ -82,11 +82,12 @@ test('native search bridge preserves keyboard intent and leaves other inputs alo
   run('native-search-bridge',{window,document:{documentElement:root},HTMLInputElement:Input,KeyboardEvent,CustomEvent});
   const input=Object.assign(new Input(),{marked:true}),calls=[];
   input.addEventListener('kick-refined-native-search-keydown',event=>{calls.push([event.key,event.code,event.ctrlKey,event.isComposing]);event.preventDefault();});
-  for(const type of ['keydown','input'])window.addEventListener(type,()=>calls.push('native '+type));
+  for(const type of ['keydown','input','blur','focusout','change'])window.addEventListener(type,()=>calls.push('native '+type));
   function dispatch(type,target=input,details={}){
     const event=Object.assign(new Event(type,{cancelable:true}),{composedPath:()=>[target],...details});window.dispatchEvent(event);return event.defaultPrevented;
   }
   assert.equal(dispatch('keydown',input,{key:'Enter',code:'Enter',ctrlKey:true,isComposing:true}),true);
+  for(const type of ['blur','focusout','change'])assert.equal(dispatch(type),false);
   assert.equal(dispatch('input',new Input()),false);
   assert.equal(dispatch('submit',{querySelector:()=>input}),true);
   root.dataset.krEnabled='false';assert.equal(dispatch('keydown'),false);

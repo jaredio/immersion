@@ -196,11 +196,40 @@ test('channel search accepts direct and wrapped results while retaining only the
 
 test('malformed recording responses are never reused on retry',async()=>{
  let calls=0;
- const service=setup({fetch:async()=>Response.json(++calls===1?{}:[])}).create();
+ const service=setup({fetch:async url=>new URL(url).pathname.endsWith('/videos')?Response.json(++calls===1?{}:[]):new Response('',{status:503})}).create();
  await assert.rejects(service.recordings('alpha'),/unavailable/);
  assert.equal((await service.recordings('alpha')).length,0);
  assert.equal((await service.recordings('alpha')).length,0);
  assert.equal(calls,2);service.destroy();
+});
+
+test('the current VOD feed preserves pin status and validates each recording thumbnail',async()=>{
+ const ids=Array.from({length:5},(_,i)=>'12345678-1234-1234-1234-'+String(i).padStart(12,'0'));
+ const thumbnail=id=>`https://web.kick.com/api/v1/videos/${id}/thumbnails/1200.jpeg`;
+ const entries=ids.map((id,i)=>({id,is_pinned:i===1,is_live:i===3,status:i===4?'private':'public',channel:{slug:'alpha'},duration:120+i,viewer_count:100,start_time:'2026-11-01T12:00:00Z',title:`VOD ${i}`,thumbnail:{src:thumbnail(i===2?ids[0]:id)}}));
+ const calls=[];
+ const search=setup({fetch:async url=>{
+  calls.push(url);
+  return Response.json(new URL(url).hostname==='web.kick.com'?{data:entries}:{slug:'alpha',id:42});
+ }});
+ const service=search.create(),rows=await service.recordings('alpha');
+ assert.deepEqual(Array.from(rows,row=>[row.title,row.pinned,row.image]),[
+  ['VOD 0',false,thumbnail(ids[0])],['VOD 1',true,thumbnail(ids[1])],['VOD 2',false,'']
+ ]);
+ assert.equal(rows[1].duration,121);
+ assert.equal((await search.create().search(search.parse('vods:alpha'))).rows.length,3);
+ assert.deepEqual(calls,['https://kick.com/api/v2/channels/alpha','https://web.kick.com/api/v1/channels/42/videos']);
+ service.destroy();
+});
+
+test('the legacy VOD fallback does not reuse Kick’s live thumbnail',async()=>{
+ const uuid='12345678-1234-1234-1234-123456789abc';
+ const search=setup({fetch:async url=>new URL(url).pathname.endsWith('/videos')
+  ?Response.json([{session_title:'Archived',video:{uuid},thumbnail:{src:'https://web.kick.com/api/v1/channels/42/thumbnail.jpeg?height=720'}}])
+  :new Response('',{status:503})});
+ const service=search.create(),[row]=await service.recordings('alpha');
+ assert.equal(row.image,'');
+ service.destroy();
 });
 
 test('equal search ranking scores preserve input order and leave caller rows untouched',()=>{

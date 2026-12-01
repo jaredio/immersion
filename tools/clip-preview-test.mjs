@@ -30,10 +30,10 @@ try{
   await context.route('https://kick.com/**',async route=>{
     const url=new URL(route.request().url());
     if(url.pathname.startsWith('/__extension/'))return route.fulfill({path:url.pathname.includes('/vendor/')?'dist/firefox/vendor/'+url.pathname.split('/').pop():'extension/'+url.pathname.split('/').pop(),headers:{'access-control-allow-origin':'*'}});
-    if(/^\/api\/v2\/channels\/[^/]+$/.test(url.pathname)){const slug=url.pathname.split('/').pop();return route.fulfill({json:{slug,user:{username:slug},livestream:offline&&slug==='native'?null:{is_live:true,session_title:'Live fixture'}}});}
+    if(/^\/api\/v2\/channels\/[^/]+$/.test(url.pathname)){const slug=url.pathname.split('/').pop();return route.fulfill({json:{slug,id:remoteCatalog&&slug==='native'?123:undefined,user:{username:slug},livestream:offline&&slug==='native'?null:{is_live:true,session_title:'Live fixture'}}});}
     if(url.pathname.endsWith('/clips')&&url.pathname.startsWith('/api/'))return route.fulfill({json:{clips:rows}});
-    if(url.pathname==='/api/v2/channels/native/videos')return route.fulfill({json:remoteCatalog?[{session_title:'Profile recording',duration:7384000,thumbnail:{src:'https://clips.kick.com/recording.webp'},video:{uuid:vod,status:'public',created_at:'2026-11-14T12:00:00Z'}}]:[]});
-    if(url.pathname===`/api/v1/video/${vod}`){vodRequests++;return route.fulfill(fail?{status:503,body:'Unavailable'}:{json:{uuid:vod,created_at:'2026-11-14T12:00:00Z',source:'https://stream.kick.com/recording/media/hls/master.m3u8',status:'public',livestream:{views:12345,session_title:'Profile recording',duration:7384000,channel:{slug:'native',user:{username:'Native',profilepic:'https://files.kick.com/avatar.webp'}}}}});}
+    if(url.pathname==='/api/v2/channels/native/videos')return route.fulfill({json:[]});
+    if(url.pathname===`/api/v1/video/${vod}`){vodRequests++;return route.fulfill(fail||remoteCatalog?{status:503,body:'Unavailable'}:{json:{uuid:vod,created_at:'2026-11-14T12:00:00Z',source:'https://stream.kick.com/recording/media/hls/master.m3u8',status:'public',livestream:{views:12345,session_title:'Profile recording',duration:7384000,channel:{slug:'native',user:{username:'Native',profilepic:'https://files.kick.com/avatar.webp'}}}}});}
     if(url.href===vodHref)return route.fulfill({status:404,contentType:'text/html',body:'<!doctype html><title>Video Not Found - KICK Streaming</title>'});
     if(url.pathname.endsWith('/links'))return route.fulfill({json:[]});
     if(url.pathname.startsWith('/api/v2/clips/')){
@@ -44,6 +44,10 @@ try{
     return route.fulfill({contentType:'text/html',body:offline?fixture.replace('<span class="live-badge">LIVE</span>',''):fixture});
   });
   await context.route('https://files.kick.com/**',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#83b7a2"/></svg>'}));
+  const modernVOD={id:vod,status:'public',title:'Profile recording',duration:7384,viewer_count:12345,is_pinned:true,start_time:'2026-11-14T12:00:00Z',thumbnail:{src:'https://clips.kick.com/recording.webp'},channel:{slug:'native',username:'Native',profile_pic:'https://files.kick.com/avatar.webp'}};
+  const cors={'access-control-allow-origin':'https://kick.com'};
+  await context.route('https://web.kick.com/api/v1/channels/123/videos',route=>route.fulfill({headers:cors,json:{data:[modernVOD]}}));
+  await context.route(`https://web.kick.com/api/v1/channels/123/videos/${vod}`,route=>route.fulfill({headers:cors,json:{data:{...modernVOD,recording_url:'https://stream.kick.com/recording/media/hls/master.m3u8'}}}));
   await context.route('https://web.kick.com/api/v1/chat/123/history?*',route=>{
     replayRequests++;
     return route.fulfill(replayFail?{status:replayStatus,body:'Unavailable',headers:{'access-control-allow-origin':'*'}}:{headers:{'access-control-allow-origin':'*'},json:{data:{messages:[{id:'a',created_at:'2026-11-15T00:00:00Z',content:'First replay message <script>evil</script>',sender:{username:'FirstViewer',identity:{color:'#b0ff8c'}}},{id:'b',created_at:'2026-11-15T00:00:02Z',content:'Later message [emote:1:Hello]',sender:{username:'SecondViewer'}},...(denseReplay?Array.from({length:60},(_,i)=>({id:`dense-${i}`,created_at:'2026-11-15T00:00:02Z',content:`A busy replay message ${i} with some text that can wrap and an emote [emote:1:Hello]`,sender:{username:`Viewer${i}`}})):[])]}}});

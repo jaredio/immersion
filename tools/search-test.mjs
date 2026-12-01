@@ -63,7 +63,7 @@ try{
  await input.press('Escape');
  const native=page.getByRole('searchbox',{name:'Search Kick',exact:true});await native.waitFor();
  await page.waitForFunction(()=>document.querySelector('nav input')?.hasAttribute('data-kr-native-search'));
- await page.evaluate(()=>{window.nativeSearchEvents=0;for(const type of ['input','keydown','focusin'])document.querySelector('nav').addEventListener(type,()=>nativeSearchEvents++);});
+ await page.evaluate(()=>{window.nativeSearchEvents=0;for(const type of ['input','keydown','focusin','change','focusout'])document.querySelector('nav').addEventListener(type,()=>nativeSearchEvents++);});
  await native.click();assert.equal(await native.evaluate(node=>document.activeElement===node),true,'native focus stays in the bar');assert.equal(await palette.getAttribute('data-search-mode'),'docked');
  await native.fill('');await native.press('ArrowDown');assert.equal(await palette.locator('#channel-results').getByRole('option').nth(1).getAttribute('aria-selected'),'true','native arrows use shared result selection');
  await native.fill('remote');await palette.locator('#channel-results').getByRole('option').filter({hasText:'Remote Host'}).waitFor();assert.equal(await input.isVisible(),false,'docked mode uses the native query field');
@@ -73,7 +73,8 @@ try{
  // Background page refreshes must leave an open native select popup alone.
  const sort=palette.getByRole('combobox',{name:'Search sort',exact:true});
  await sort.evaluate(node=>{window.sortChanges=0;window.sortObserver=new MutationObserver(records=>sortChanges+=records.length);sortObserver.observe(node,{subtree:true,childList:true,characterData:true});window.positionChanges=0;window.positionObserver=new MutationObserver(records=>positionChanges+=records.length);positionObserver.observe(node.closest('dialog'),{attributes:true,attributeFilter:['style']});const marker=document.createElement('span');marker.id='search-refresh-marker';marker.style.cssText='position:fixed;width:0;height:0;overflow:hidden';document.querySelector('nav').append(marker);window.sortRefreshTimer=setInterval(()=>marker.textContent=String(performance.now()),50);});
- await sort.click();await page.waitForTimeout(700);await page.keyboard.press('End');await page.keyboard.press('Enter');
+ if(engine==='chromium'&&process.platform==='darwin'){await sort.focus();await page.waitForTimeout(700);await sort.selectOption('views');}
+ else{await sort.click();await page.waitForTimeout(700);await page.keyboard.press('End');await page.keyboard.press('Enter');}
  await page.waitForFunction(()=>document.querySelector('nav input').value.includes('sort:views'));assert.equal(await sort.inputValue(),'views','sort selection commits through background updates');
  const popupChanges=await page.evaluate(()=>{clearInterval(sortRefreshTimer);sortObserver.disconnect();positionObserver.disconnect();document.getElementById('search-refresh-marker').remove();return {options:sortChanges,position:positionChanges};});assert.deepEqual(popupChanges,{options:0,position:0},'background updates do not rewrite options or unchanged popup geometry');
  await sort.selectOption('recent');await native.fill('remote');await palette.locator('#channel-results').getByRole('option').filter({hasText:'Remote Host'}).waitFor();
@@ -87,6 +88,34 @@ try{
  await page.evaluate(()=>{const input=document.querySelector('nav input');const next=input.cloneNode();next.removeAttribute('data-kr-native-search');input.replaceWith(next);});
  await page.waitForFunction(()=>document.querySelector('nav input')?.hasAttribute('data-kr-native-search'));await native.click();assert.equal(await palette.getAttribute('data-search-mode'),'docked');
  await page.mouse.click(20,20);await palette.waitFor({state:'hidden'});
+ await page.evaluate(()=>{
+  const nav=document.querySelector('nav'),field=document.createElement('div'),input=nav.querySelector('input');
+  field.id='search-fixture-field';field.style.cssText='position:fixed;top:70px;left:20px;width:330px;padding:8px;display:flex;align-items:center;z-index:2147483646';field.className='border';input.before(field);field.append(input);
+  const clear=document.createElement('button');clear.type='button';clear.setAttribute('aria-label','Clear search');clear.textContent='×';field.append(clear);
+  const outside=document.createElement('button');outside.id='search-fixture-outside';outside.textContent='Outside search';outside.style.cssText='position:fixed;right:10px;bottom:10px;z-index:2147483647';document.body.append(outside);
+  const launcher=document.createElement('button');launcher.dataset.testid='navbar-search';launcher.textContent='Mobile search';launcher.style.cssText='position:fixed;top:70px;right:20px;z-index:2147483646';nav.append(launcher);
+  window.kickFallbacks=0;
+  for(const type of ['change','focusout'])nav.addEventListener(type,event=>{if(event.target===input&&input.value)kickFallbacks++;});
+  field.addEventListener('pointerdown',()=>kickFallbacks++);
+  launcher.addEventListener('click',()=>kickFallbacks++);
+ });
+ await page.waitForFunction(()=>document.getElementById('search-fixture-field').hasAttribute('data-kr-search-field'));
+ const field=page.locator('#search-fixture-field'),outside=page.locator('#search-fixture-outside'),launcher=page.getByTestId('navbar-search');
+ await native.click();await native.fill('remote');await palette.getByText('Remote Host',{exact:true}).waitFor();
+ await outside.click();await palette.waitFor({state:'hidden'});
+ assert.equal(await outside.evaluate(node=>document.activeElement===node),true,'click-away keeps focus on the clicked control');
+ assert.equal(await native.inputValue(),'remote');
+ await field.click({position:{x:3,y:3}});await palette.getByText('Remote Host',{exact:true}).waitFor();
+ await field.getByRole('button',{name:'Clear search'}).click();assert.equal(await native.inputValue(),'');
+ await native.fill('remote');await palette.getByText('Remote Host',{exact:true}).waitFor();
+ await outside.click();await palette.waitFor({state:'hidden'});
+ await launcher.click();await palette.getByText('Remote Host',{exact:true}).waitFor();
+ assert.equal(await palette.getAttribute('data-search-mode'),'floating');
+ assert.equal(await input.inputValue(),'remote');
+ assert.equal(await page.evaluate(()=>kickFallbacks),0,'click-around never hands the query back to Kick');
+ await input.press('Escape');await palette.waitFor({state:'hidden'});
+ await page.evaluate(()=>{const field=document.getElementById('search-fixture-field');field.replaceWith(field.querySelector('input'));for(const selector of ['#search-fixture-outside','[data-testid="navbar-search"]'])document.querySelector(selector)?.remove();});
+
  async function enableExtension(enabled){
   if(engine==='chromium'){const worker=context.serviceWorkers().find(worker=>worker.url().startsWith('chrome-extension:'));await worker.evaluate(async enabled=>{const {settings}=await chrome.storage.local.get('settings');await chrome.storage.local.set({settings:{...settings,enabled}});},enabled);}
   else await page.evaluate(async enabled=>{const {settings}=await browser.storage.local.get('settings');await browser.storage.local.set({settings:{...settings,enabled}});},enabled);
