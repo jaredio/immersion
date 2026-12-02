@@ -144,7 +144,7 @@
         const grid=$('#multi-grid'),all=new Map([...tiles,...clipTiles]),rail=[...all.values()].filter(tile=>tile.slug!==focusKey()),featured=all.get(focusKey());
         let plan=null;
         if(state.layout==='focus'&&stage.clientWidth>640&&innerWidth>900&&rail.length&&featured){
-          const measure=tile=>{const card=tile.card.getBoundingClientRect(),player=tile.player.getBoundingClientRect();const extra=tile.item?tile.player.firstElementChild?.shadowRoot?.querySelector('.info')?.getBoundingClientRect().height||0:0;return {chromeHeight:card.height-player.height+extra,borderWidth:card.width-player.width,aspectRatio:16/9,playerWidth:player.width};};
+          const measure=tile=>{const card=tile.card.getBoundingClientRect(),player=tile.player.getBoundingClientRect();return {chromeHeight:card.height-player.height,borderWidth:card.width-player.width,aspectRatio:16/9,playerWidth:player.width};};
           const main=measure(featured),others=rail.map(measure);
           if([main,...others].every(box=>box.playerWidth>0))plan=KickRefinedMultiLayout.focusPlan({width:grid.clientWidth,focusSize:state.focusSize,gap:parseFloat(getComputedStyle(grid).columnGap)||0,featured:main,rail:others});
         }
@@ -570,11 +570,12 @@
       render();persist();
     }
     async function addClip(item,mode='alongside'){
-      if(!item||!(KickRefinedClips.parseClip(item.href)||KickRefinedClips.parseVOD(item.href))||!canAddClip(item.id)){notice('This video is already here, or the workspace has six tiles.');return false;}
+      const media=item&&(KickRefinedClips.parseClip(item.href)||KickRefinedClips.parseVOD(item.href));
+      if(!media||!canAddClip(item.id)){notice('This video is already here, or the workspace has six tiles.');return false;}
       const wasActive=active;if(!await activate([],pageChannel(),null,!active)||!active||destroyed||!canAddClip(item.id))return false;
       if(!clipReturn){clipReturn={active:wasActive,layout:state.layout,focus:state.focus,audio:[...audio]};retainedChat=state.chat||context.slug||'';}
       const key=`clip:${item.id}`;
-      const tile=KickRefinedMultiClipTile.create({item,scope:workspaceScope.child(),resize,decorate,isAudible:()=>audio.has(key),onPosition:schedulePosition,
+      const tile=KickRefinedMultiClipTile.create({item,media,channel:catalog.get(media.channel.toLowerCase()),loadChannel:slug=>support.channel(slug),scope:workspaceScope.child(),resize,decorate,isAudible:()=>audio.has(key),onPosition:schedulePosition,
         onAudio:enabled=>{if(enabled&&!state.mixAudio)audio.clear();if(enabled)audio.add(key);else audio.delete(key);syncAudio();},
         onFocus:()=>{const featured=state.layout==='focus'&&clipFocus===key;if(!state.mixAudio)audio.clear();audio.add(key);item.resume({paused:false});clipFocus=featured?'':key;state.layout=featured?'grid':'focus';render();},onRemove:()=>removeClip(key),
         onEnded:()=>{audio.delete(key);if(!state.mixAudio){for(const source of clipReturn?.audio||[])if(state.channels.includes(source)){audio.add(source);break;}}syncAudio();}});

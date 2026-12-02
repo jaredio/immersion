@@ -30,12 +30,14 @@ try{
   if(pathname.startsWith('/api/v2/clips/')){
    metadataRequests++;
    if(pathname.endsWith(second))return route.fulfill({status:404,json:{}});
-   return route.fulfill({json:{clip:{id,title:'Test clip playback',creator:{username:'OriginalClipper'},video_url:`https://clips.kick.com/clips/test/${id}/playlist.m3u8`,thumbnail_url:`https://clips.kick.com/clips/test/${id}/thumbnail.webp`}}});
+   return route.fulfill({json:{clip:{id,title:'Test clip playback',views:0,created_at:'2026-11-14T12:00:00.000Z',creator:{username:'OriginalClipper'},video_url:`https://clips.kick.com/clips/test/${id}/playlist.m3u8`,thumbnail_url:`https://clips.kick.com/clips/test/${id}/thumbnail.webp`}}});
   }
+  if(pathname==='/api/v2/channels/sweatergxd')return route.fulfill({json:{slug:'sweatergxd',user:{username:'SweaterGXD',profile_pic:'https://files.kick.com/source-avatar.webp'},livestream:{is_live:true}}});
   if(pathname==='/api/v2/channels/offlineowner')return route.fulfill({json:{slug:'offlineowner',user:{username:'offlineowner'},livestream:null}});
   if(pathname==='/offlineowner')return route.fulfill({contentType:'text/html',body:fixture.replace('<video id="video-player" style="width:1px;height:1px"></video>','<div id="video-player">Offline channel</div>')});
   return route.fulfill({contentType:'text/html',body:fixture});
  });
+ await context.route('https://files.kick.com/source-avatar.webp',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#56795e"/></svg>'}));
  await context.route('https://clips.kick.com/**',async route=>{
   const name=new URL(route.request().url()).pathname.split('/').pop();
   const headers={'access-control-allow-origin':'*'};
@@ -106,18 +108,45 @@ try{
  assert.equal(await clipTile.locator('video').evaluate(video=>video.paused),true,'paused clips stay paused');
  assert.equal(await workspace.locator('#multi-chat-channel').inputValue(),'sweatergxd','featuring a clip retains live chat');
  assert.equal(await page.evaluate(()=>window.testLiveVideo===document.getElementById('video-player')),true);
+ const source=clipTile.getByRole('link',{name:'SweaterGXD',exact:true});
+ await source.waitFor();
+ assert.equal(await source.getAttribute('href'),'/sweatergxd?tab=overview');
+ assert.equal(await source.locator('img').getAttribute('src'),'https://files.kick.com/source-avatar.webp','workspace clips fall back to their source channel profile when clip metadata has no avatar');
+ assert.equal(await clipTile.locator('.multi-tile-identity a + .multi-clip-badge').textContent(),'CLIP');
+ assert.equal(await clipTile.getByRole('button',{name:/Focus clip/}).count(),0,'clips use the existing double-click focus gesture');
+ assert.equal(await clipTile.locator('.kr-chat-clip .info').isVisible(),false,'the clip player has no separate action strip');
+ const clipFooter=clipTile.locator('.multi-clip-details');
+ assert.equal(await clipFooter.locator('.media-detail-views').textContent(),'0 views');
+ assert.equal(await clipFooter.locator('time').getAttribute('datetime'),'2026-11-14T12:00:00.000Z');
+ assert.equal(await clipFooter.locator('.media-detail-creator').textContent(),'Clipped by OriginalClipper');
+ assert.equal(await clipFooter.getByRole('link',{name:'Open clip on Kick',exact:true}).getAttribute('href'),`https://kick.com/sweatergxd/clips/${id}`);
+ assert.equal(await clipFooter.evaluate(footer=>{
+   const metadata=footer.querySelector('.media-details').getBoundingClientRect(),actions=footer.querySelector('.multi-quick-actions').getBoundingClientRect();
+   return metadata.right<=actions.left&&Math.abs(metadata.y+metadata.height/2-actions.y-actions.height/2)<1;
+ }),true,'metadata and actions share one row on a wide clip');
+ await clipFooter.getByRole('button',{name:'Copy clip link',exact:true}).click();
+ await clipFooter.getByRole('button',{name:'Link copied',exact:true}).waitFor();
+ assert.equal(await copiedText(),`https://kick.com/sweatergxd/clips/${id}`);
+ await clipFooter.getByRole('button',{name:'Fullscreen clip',exact:true}).click();
+ await page.waitForFunction(()=>document.fullscreenElement?.id==='kr-multi-root'&&window.testClipVideo.parentElement.matches(':fullscreen'));
+ await page.evaluate(()=>document.exitFullscreen());
+ assert.equal(await clipTile.locator('video').evaluate(video=>video===window.testClipVideo),true,'workspace fullscreen keeps the existing video');
  await clipTile.locator('.multi-clip-badge').dblclick();
  assert.equal(await workspace.locator('#multi-grid').getAttribute('data-layout'),'grid','double-clicking the clip header returns to grid');
+ assert.equal(await clipFooter.isVisible(),false,'grid clips hide their footer');
  await clipTile.locator('.workspace-focus-surface').dblclick({position:{x:40,y:40}});
  assert.equal(await workspace.locator('#multi-grid').getAttribute('data-layout'),'focus','double-clicking the clip video focuses it');
  assert.equal(await clipTile.getAttribute('data-featured'),'true');
+ assert.equal(await clipFooter.isVisible(),true,'the footer returns when the clip is featured');
  assert.equal(await clipTile.locator('video').evaluate(video=>video===window.testClipVideo),true);
  assert.equal(await workspace.locator('#multi-chat-channel').inputValue(),'sweatergxd');
  await workspace.locator('.multi-tile[data-channel="sweatergxd"] .multi-tile-header').dblclick({position:{x:5,y:5}});
- await page.waitForTimeout(250);
- const clipFit=await clipTile.evaluate(card=>{const bounds=card.getBoundingClientRect(),video=card.querySelector('.kr-chat-clip').shadowRoot.querySelector('video').getBoundingClientRect(),info=card.querySelector('.kr-chat-clip').shadowRoot.querySelector('.info').getBoundingClientRect();return {bottom:bounds.bottom,videoBottom:video.bottom,controlsBottom:info.bottom,videoHeight:video.height};});
- assert.ok(clipFit.videoHeight>50&&clipFit.videoBottom<=clipFit.bottom+1&&clipFit.controlsBottom<=clipFit.bottom+1,'a clip fitted beside the main stream keeps its video and controls inside its pane');
+ assert.equal(await clipFooter.isVisible(),false,'side clips hide the entire footer');
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ const clipFit=await clipTile.evaluate(card=>{const bounds=card.getBoundingClientRect(),video=card.querySelector('.kr-chat-clip').shadowRoot.querySelector('video').getBoundingClientRect();return {bottom:bounds.bottom,videoBottom:video.bottom,videoHeight:video.height};});
+ assert.ok(clipFit.videoHeight>50&&Math.abs(clipFit.videoBottom-clipFit.bottom)<2,'the side clip video fills the space left by the footer');
  await clipTile.locator('.multi-clip-badge').dblclick();
+ assert.equal(await clipFooter.isVisible(),true);
  await clipTile.getByRole('button',{name:`Pop out clip ${id}`,exact:true}).click();await floating.waitFor();
  assert.equal(await floating.locator('video').evaluate(video=>video===window.testClipVideo),true,'workspace popout reuses the current video');
  await floating.getByRole('button',{name:'Return clip to workspace',exact:true}).click();
@@ -131,6 +160,7 @@ try{
  await mkdir(path.join(root,'artifacts'),{recursive:true});await page.screenshot({path:path.join(root,`artifacts/${engine}-clip-workspace.png`)});
  await clipTile.getByRole('button',{name:`Remove clip ${id}`,exact:true}).click();
  assert.equal(await page.locator('#kr-multi-root').count(),0,'closing the last clip restores single-stream viewing');
+ assert.equal(await card.getByRole('link',{name:'Open clip on Kick',exact:true}).isVisible(),true,'the action buttons return to the chat card');
  await card.getByRole('button',{name:'Play sweatergxd clip',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('.kr-chat-clip').shadowRoot.querySelector('video')?.readyState>=2);
  await card.locator('video').evaluate(video=>{window.testClipVideo=video;});

@@ -66,7 +66,8 @@
       </div>
       <div id="multi-notice" class="multi-notice" role="status"></div><div class="multi-body"><div id="multi-grid" class="multi-grid"></div><aside class="multi-chat"><div class="multi-chat-mount"></div></aside></div>`;
     shadow.append(panel);
-    const channelStyle=document.createElement('style');channelStyle.textContent=KickRefinedChannelPanel.styles;shadow.append(channelStyle);
+    const featureStyle=document.createElement('style');
+    featureStyle.textContent=KickRefinedChannelPanel.styles+KickRefinedClipDownloadControl.styles;shadow.append(featureStyle);
     const directory=document.createElement('section');directory.className='multi-directory';directory.setAttribute('aria-label','Stream details');directory.innerHTML='<div id="multi-channel-list"></div>';panel.append(directory);
     for(const [selector,symbol,caption] of [['#multi-mix','mix','Mix audio'],['#multi-manage','manage','Manage'],['#multi-mute','mute'],['#multi-fullscreen','fullscreen'],['.multi-exit','close'],['#multi-chat-external','external'],['#multi-add-form button','add','Add stream'],['#multi-save','save','Save'],['#multi-delete','trash'],['#multi-share','link','Copy link']]) {
       const button=panel.querySelector(selector),label=button.getAttribute('aria-label')||button.textContent;

@@ -118,11 +118,11 @@ for (const engine of (process.env.KR_ENGINE ? [process.env.KR_ENGINE] : ['chromi
     await page.screenshot({ path: path.join(root, `artifacts/${engine}-tooltip-v2.png`) });
     const liveNotice=page.locator('#fixture-live-notice');
     await page.locator('#fixture-notice-zone').evaluate(el=>el.hidden=false);
-    await liveNotice.locator('[data-kr-notice-watch]').waitFor();
+    await liveNotice.getByRole('link',{name:'Watch',exact:true}).waitFor();
     assert.equal(await liveNotice.getByRole('link',{name:'Watch',exact:true}).getAttribute('href'),'/cuffem');
     assert.equal(await page.locator('#fixture-generic-watch').textContent(),'Watch now','unrelated links retain their label');
-    await liveNotice.locator('[data-kr-notice-watch] > span').evaluate(el=>el.textContent='Watch now');
-    await page.waitForFunction(()=>document.querySelector('[data-kr-notice-watch] > span')?.textContent==='Watch');
+    await liveNotice.locator(':scope > div > a > span').evaluate(el=>el.textContent='Watch now');
+    await page.waitForFunction(()=>document.querySelector('#fixture-live-notice > div > a > span')?.textContent==='Watch');
     await liveNotice.screenshot({path:path.join(root,`artifacts/${engine}-live-notice.png`)});
     await liveNotice.getByRole('link',{name:'Watch',exact:true}).click();
     assert.deepEqual(await page.evaluate(()=>window.nativeNoticeActions),['watch'],'native watch handler is preserved');

@@ -1,4 +1,5 @@
 import './session-data.js';
+import './clip-download-control.js';
 import './multi-view.js';
 import './multi-metadata.js';
 import './multi-session.js';

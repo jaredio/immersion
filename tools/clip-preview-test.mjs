@@ -173,12 +173,21 @@ try{
   {
   // Profile media stays independent of the chat-clips preference (disabled above).
   const workspace=()=>page.locator('#kr-multi-root'),floating=()=>page.locator('.kr-clip-floating');
+  const featureMedia=async tile=>{
+    const footer=tile.locator('.multi-clip-details');
+    if(!await footer.isVisible())await tile.locator('.multi-clip-badge').dblclick();
+    await footer.waitFor();
+    return footer;
+  };
   const waitFloat=async()=>{try{await page.waitForFunction(()=>document.querySelector('.kr-clip-floating')?.shadowRoot.querySelector('video')?.readyState>=2);}catch(error){console.error(JSON.stringify({errors,state:await page.evaluate(()=>{const root=document.querySelector('.kr-clip-floating')?.shadowRoot,video=root?.querySelector('video');return {exists:!!root,status:root?.querySelector('.status')?.textContent,video:!!video,src:video?.currentSrc,error:video?.error?.message};})}));throw error;}};
   const checkControls=async()=>{
     for(const width of [1440,760,390]){
       await page.setViewportSize({width,height:1000});
-      const clear=await workspace().locator('.multi-clip-tile .multi-tile-header').evaluate(header=>{const controls=[...header.querySelectorAll('button')].map(node=>node.getBoundingClientRect()),box=header.getBoundingClientRect();return controls.every((a,i)=>a.left>=box.left&&a.right<=box.right+1&&a.top>=box.top&&a.bottom<=box.bottom+1&&controls.every((b,j)=>i===j||a.right<=b.left+.5||b.right<=a.left+.5||a.bottom<=b.top+.5||b.bottom<=a.top+.5));});
-      assert.equal(clear,true,'workspace clip buttons never overlap at any width');
+      const clear=await workspace().locator('.multi-clip-tile :is(.multi-tile-header,.multi-clip-details)').evaluateAll(bars=>bars.every(bar=>{
+        const controls=[...bar.querySelectorAll('.multi-quick-actions > :is(button,a)')].map(node=>node.getBoundingClientRect()),box=bar.getBoundingClientRect();
+        return controls.every((a,i)=>a.left>=box.left&&a.right<=box.right+1&&a.top>=box.top&&a.bottom<=box.bottom+1&&controls.every((b,j)=>i===j||a.right<=b.left+.5||b.right<=a.left+.5||a.bottom<=b.top+.5||b.bottom<=a.top+.5));
+      }));
+      assert.equal(clear,true,'workspace media buttons fit in the header and footer at every width');
       if(width===390)await page.screenshot({path:`artifacts/${engine}-workspace-media-controls-390.png`});
     }
     await page.setViewportSize({width:1440,height:1000});
@@ -197,7 +206,49 @@ try{
     await page.mouse.move(mainBox.x+100,12,{steps:12});await page.waitForFunction(()=>window.scrollY===0&&document.querySelector('main').scrollTop===0);
     const targetBox=await page.locator('main').boundingBox();await page.mouse.move(targetBox.x+100,targetBox.y+100,{steps:8});await page.mouse.up();
     const tile=workspace().locator(`.multi-tile[data-kind="${kind}"]`);await tile.locator('video').waitFor();
-    await checkControls();await workspace().getByRole('button',{name:'Close multiview',exact:true}).click();
+    const footer=tile.locator('.multi-clip-details');
+    for(const layout of ['grid','columns']){
+      await workspace().getByRole('combobox',{name:'Multiview layout'}).selectOption(layout);
+      assert.equal(await footer.isVisible(),false,`${kind} hides its footer in ${layout} layout`);
+    }
+    await featureMedia(tile);
+    await checkControls();
+    const download=tile.locator('.multi-clip-details button.download');
+    if(kind==='clip'){
+      const source=tile.getByRole('link',{name:'Native',exact:true});
+      await source.waitFor();
+      assert.equal(await source.locator('img').getAttribute('src'),'https://files.kick.com/avatar.webp','the workspace uses the broadcaster avatar from clip metadata');
+      assert.equal(await source.evaluate(link=>link.nextElementSibling.textContent),'Clip one','broadcaster identity sits beside the clip title');
+      await tile.locator('video').evaluate(video=>video.pause());
+      await tile.locator('.multi-clip-details button.download:enabled').waitFor();
+      const downloadBox=()=>download.evaluate(button=>{
+        const box=button.getBoundingClientRect(),footer=button.closest('footer').getBoundingClientRect();
+        return {x:box.left-footer.left,y:box.top-footer.top,width:box.width,height:box.height};
+      });
+      const initialBox=await downloadBox();
+      await download.evaluate(button=>{
+        window.workspaceDownloadStates=[];
+        new MutationObserver(changes=>{
+          for(const {oldValue} of changes)workspaceDownloadStates.push(oldValue);
+        }).observe(button,{attributes:true,attributeOldValue:true,attributeFilter:['data-state']});
+      });
+      downloadFailure=true;await download.click();
+      await tile.getByRole('button',{name:'Retry clip download',exact:true}).waitFor();
+      downloadFailure=false;holdDownload=true;
+      const downloadEvent=page.waitForEvent('download',{timeout:30000});
+      void downloadEvent.catch(()=>{});
+      await download.click();
+      await tile.locator('.download[data-state="downloading"][data-progress="50"]').waitFor();
+      assert.deepEqual(await downloadBox(),initialBox,'workspace progress fits the existing icon button');
+      holdDownload=false;releaseDownload();
+      const downloaded=await downloadEvent;
+      await tile.getByRole('button',{name:'Clip downloaded',exact:true}).waitFor();
+      assert.ok((await page.evaluate(()=>window.workspaceDownloadStates)).includes('processing'));
+      assert.deepEqual(await downloadBox(),initialBox,'completion preserves the download button’s position in the footer');
+      assert.ok(downloaded.suggestedFilename().endsWith(`-${ids[0]}.mp4`));
+      assert.equal(await downloaded.failure(),null);
+    }else assert.equal(await download.count(),0,'recordings use their existing actions');
+    await workspace().getByRole('button',{name:'Close multiview',exact:true}).click();
     await card.getByRole('button',{name:`Open floating player: ${title}`,exact:true}).click();await waitFloat();
     assert.equal(await preview.count(),0,'the floating player leaves the page usable');
     await floating().locator('video').evaluate(video=>{video.pause();video.currentTime=1;window.floatingOriginalVideo=video;});
@@ -235,10 +286,11 @@ try{
     await page.mouse.move(100,12,{steps:10});
     await page.waitForFunction(()=>{const stage=document.querySelector('#kr-multi-root')?.shadowRoot.querySelector('.multi-stage');return stage&&stage.getBoundingClientRect().top>=0;});
     const stage=await workspace().locator('.multi-stage').boundingBox();await page.mouse.move(stage.x+70,stage.y+70,{steps:12});await page.mouse.up();
-    await workspace().locator(`.multi-tile[data-kind="${kind}"] video`).waitFor();
-    const details=workspace().locator(`.multi-tile[data-kind="${kind}"] > .multi-clip-details`);
+    const tile=workspace().locator(`.multi-tile[data-kind="${kind}"]`);
+    await tile.locator('video').waitFor();
+    const details=await featureMedia(tile);
     await details.locator('.media-detail-views').filter({hasText:kind==='vod'?'12,345 views':'5,432 views'}).waitFor();
-    assert.equal(await details.isVisible(),true,'dragged media shows its metadata below the player');
+    assert.equal(await details.isVisible(),true,'featuring dragged media shows its metadata below the player');
     assert.equal(await details.locator('.media-detail-date time').getAttribute('datetime'),'2026-11-14T12:00:00.000Z');
     assert.equal(await details.locator('.media-detail-creator').count(),kind==='clip'?1:0);
     await card.getByRole('button',{name:`Open floating player: ${title}`,exact:true}).click();await waitFloat();

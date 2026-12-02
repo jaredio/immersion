@@ -84,12 +84,12 @@
       .float{display:flex;flex-direction:column;width:100%;height:100%;border:1px solid #ffffff26;border-radius:12px;overflow:hidden;background:#101015;box-shadow:0 12px 45px #0008;resize:none;position:relative;min-width:260px;min-height:190px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}.float header{display:flex;align-items:center;gap:8px;padding:8px 10px;cursor:move;touch-action:none;background:#1a1a21;user-select:none}.float header strong{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px}.float .media{flex:1;min-height:0;aspect-ratio:auto}.float header button{width:28px;height:28px}.float .media video{position:absolute;inset:0}.float header svg{pointer-events:none}
       .resize-grip{position:absolute;right:4px;bottom:4px;width:16px;height:16px;z-index:3;cursor:nwse-resize;touch-action:none;border-right:2px solid #85859a;border-bottom:2px solid #85859a;opacity:.7}.resize-grip:focus-visible{outline:2px solid var(--clip-accent)}
       .play-mark{width:44px;height:44px;padding:0;justify-content:center;border-radius:50%}.play-mark svg{width:22px;height:22px;margin-left:2px}.credit{font-size:10px;line-height:1.4;color:#a2a2b3;margin-top:3px;overflow-wrap:anywhere}.credit:empty{display:none}.float-heading{flex:1;min-width:0}.float-heading strong{display:block}.float-heading .credit{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      [draggable=true]{cursor:grab}:host([data-workspace]) .card{max-width:none;margin:0;border:0;border-radius:0}:host([data-workspace]) .info .words{display:none}:host([data-workspace]) .info{justify-content:flex-end}:host([data-workspace]) .workspace-add,:host([data-workspace]) .pop-button{display:none}.location{display:flex;align-items:center;gap:8px;padding:12px;border:1px solid #ffffff14;border-radius:9px;margin-top:8px;color:#a8a8ba;font-size:11px}
-      :host([data-workspace]){display:block;height:100%}:host([data-workspace]) .card{height:100%;display:flex;flex-direction:column}:host([data-workspace]) .viewport{flex:1 1 auto;min-height:0}:host([data-workspace]) .viewport>.media{position:absolute;inset:0;height:100%;aspect-ratio:auto}:host([data-workspace]) .info{flex:0 0 auto}
+      [draggable=true]{cursor:grab}.location{display:flex;align-items:center;gap:8px;padding:12px;border:1px solid #ffffff14;border-radius:9px;margin-top:8px;color:#a8a8ba;font-size:11px}
+      :host([data-workspace]){display:block;height:100%}:host([data-workspace]) .card{width:100%;height:100%;max-width:none;margin:0;border:0;border-radius:0;display:flex;flex-direction:column}:host([data-workspace]) .viewport{flex:1 1 auto;min-height:0}:host([data-workspace]) .viewport>.media{position:absolute;inset:0;height:100%;aspect-ratio:auto}:host([data-workspace]) .info{display:none}
       .workspace-focus-surface{position:absolute;inset:0 0 48px;z-index:1;cursor:pointer}
       .float .workspace-focus-surface{display:none}
-      :host([data-clip-preview]) .info,:host([data-clip-preview]) .workspace-focus-surface{display:none}
-      .info{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:8px 10px}.info>.title{grid-column:1/-1}.words{min-width:0}.words .channel,.words .credit{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.actions{grid-column:2;grid-row:2;align-self:center;gap:2px}.actions button,.actions a{width:24px;height:24px;padding:4px;border-radius:6px}.actions svg{width:14px;height:14px}:host([data-workspace]) .card{width:100%}:host([data-workspace]) .info>.title{display:none}:host([data-workspace]) .info{grid-template-columns:1fr}:host([data-workspace]) .actions{grid-column:1;grid-row:auto;justify-self:end}
+      :host([data-clip-preview]) .workspace-focus-surface{display:none}
+      .info{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:8px 10px}.info>.title{grid-column:1/-1}.words{min-width:0}.words .channel,.words .credit{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.actions{grid-column:2;grid-row:2;align-self:center;gap:2px}.actions button,.actions a{width:24px;height:24px;padding:4px;border-radius:6px}.actions svg{width:14px;height:14px}
     `;
     const byRow=new WeakMap();
     function shadow(host){const root=host.attachShadow({mode:'open'}),style=document.createElement('style');style.textContent=css+metadataCSS+'.float>.media-details{flex:none;padding:9px 10px;border-top:1px solid #ffffff0c}'+KickRefined.chatEmbedCSS;root.append(style);return root;}
@@ -245,12 +245,13 @@
       const mark=document.createElement('span');mark.className='play-mark';mark.innerHTML=icon('play');preview.title='Play clip';preview.append(mark);media.append(preview);viewport.append(media);
       const info=document.createElement('div');info.className='info';const words=document.createElement('div');words.className='words';const title=document.createElement('div');title.className='title';title.textContent=image?.alt||'Kick clip';const channel=document.createElement('div');channel.className='channel';channel.textContent=clip.channel;words.append(channel);
       const credit=document.createElement('div');credit.className='credit';words.append(credit);
-      const actions=document.createElement('div');actions.className='actions';const record={row,anchor,clip,host,card,native,viewport,media,preview,title,credit,links:new Set(),status:document.createElement('div'),revision:0};record.status.className='status';record.status.setAttribute('role','status');setCredit(record,nativeCredit(native));hideLink(record,anchor);
+      const actions=document.createElement('div');actions.className='actions';const record={row,anchor,clip,host,card,native,viewport,media,preview,title,credit,actions,links:new Set(),status:document.createElement('div'),revision:0};record.status.className='status';record.status.setAttribute('role','status');setCredit(record,nativeCredit(native));hideLink(record,anchor);
       const cached=cache.get(clip.id);if(cached&&Date.now()-cached.time<300000){title.textContent=cached.title;if(cached.creator)setCredit(record,`Clipped by ${cached.creator}`);}
       record.pop=button('Pop out clip player','pop',()=>popout(record));record.full=button('Fullscreen clip','full',()=>fullscreen(record));record.full.disabled=true;
-      const link=document.createElement('a');link.href=clip.href;link.target='_blank';link.rel='noopener noreferrer';link.title='Open clip on Kick';link.setAttribute('aria-label','Open clip on Kick');link.innerHTML=icon('external');
+      record.copy=button('Copy clip link','copy',control=>copyLink(record,control));
+      const link=document.createElement('a');link.href=clip.href;link.target='_blank';link.rel='noopener noreferrer';link.title='Open clip on Kick';link.setAttribute('aria-label','Open clip on Kick');link.innerHTML=icon('external');record.link=link;
       record.pop.className='pop-button';record.add=button('Add clip to workspace','workspace',()=>{if(onWorkspace)void onWorkspace(workspaceItem(record),'alongside');});record.add.className='workspace-add';record.add.hidden=!onWorkspace;
-      actions.append(record.add,record.pop,button('Copy clip link','copy',control=>copyLink(record,control)),record.full,link);info.append(title,words,actions);card.append(viewport,info,record.status);root.append(card);
+      actions.append(record.add,record.pop,record.copy,record.full,link);info.append(title,words,actions);card.append(viewport,info,record.status);root.append(card);
       for(const handle of [preview,title,words,record.add]){handle.draggable=!!onWorkspaceDrag;handle.addEventListener('dragstart',event=>{if(!onWorkspaceDrag||record.workspace)return;record.dragging=true;record.suppressClick=performance.now()+1000;event.stopPropagation();event.dataTransfer.effectAllowed='copy';event.dataTransfer.setData('application/x-immersion-clip',clip.href);event.dataTransfer.setData('text/uri-list',clip.href);onWorkspaceDrag(event,workspaceItem(record));});handle.addEventListener('dragend',()=>{record.dragging=false;record.suppressClick=performance.now()+500;});}
       preview.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();if(performance.now()<(record.suppressClick||0))return;record.resume=null;void play(record);});
       // Isolate controls from Kick's message double-click/reply actions.
@@ -284,6 +285,7 @@
           if(record.workspace)throw Error('Clip is already in a workspace');
           if(floating?.record===record)dock(record,true);
           const before=snapshot(record);record.workspace=hooks;record.workspaceMuted=true;if(active===record)active=null;
+          hooks.actions?.append(record.copy,record.full,record.link);
           const placeholder=document.createElement('div');placeholder.className='kr-clip-location';const root=shadow(placeholder),label=document.createElement('div');label.className='location';label.textContent='Clip is in the workspace';const show=button('Show clip in workspace','workspace',()=>record.host.scrollIntoView({block:'nearest'}));label.append(show);root.append(label);
           if(record.host.isConnected)record.host.before(placeholder);record.placeholder=placeholder;
           record.host.dataset.workspace='true';container.append(record.host);hooks.info({...record.info,title:record.title.textContent,credit:record.credit.textContent,duration:Number.isFinite(record.video?.duration)?record.video.duration:record.info?.duration||0});
@@ -291,7 +293,12 @@
           else {record.resume=record.resume||before;void play(record);}
         },
         setMuted(value){record.workspaceMuted=value;if(record.video&&record.video.muted!==value)record.video.muted=value;},
-        release(){if(floating?.record===record)closeFloating();record.workspace=null;record.suppressClick=0;reset(record);delete record.host.dataset.workspace;record.placeholder?.remove();if(record.row.isConnected&&record.row.contains(record.anchor)&&parseClip(record.anchor.href)?.id===record.clip.id){record.row.append(record.host);}else{record.releaseMessage?.();record.releaseMessage=null;record.host.remove();records.delete(record);byRow.get(record.row)?.delete(record.clip.id);}},
+        release(){
+          if(floating?.record===record)closeFloating();
+          if(record.workspace?.actions)record.actions.append(record.copy,record.full,record.link);
+          record.workspace=null;record.suppressClick=0;reset(record);delete record.host.dataset.workspace;record.placeholder?.remove();
+          if(record.row.isConnected&&record.row.contains(record.anchor)&&parseClip(record.anchor.href)?.id===record.clip.id){record.row.append(record.host);}else{record.releaseMessage?.();record.releaseMessage=null;record.host.remove();records.delete(record);byRow.get(record.row)?.delete(record.clip.id);}
+        },
       };
     }
     function importItem(state){

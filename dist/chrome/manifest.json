@@ -203,6 +203,7 @@
         "clip-preview-feature.mjs",
         "profile-preview-feature.mjs",
         "session-data.js",
+        "clip-download-control.js",
         "multi-view.js",
         "multi-metadata.js",
         "multi-session.js",
