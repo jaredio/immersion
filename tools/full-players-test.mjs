@@ -74,9 +74,60 @@ try{
   }
  }
  const alpha=frameFor('alpha'),beta=frameFor('beta');
+ const alphaTile=workspace.locator('.multi-tile[data-channel=alpha]'),betaTile=workspace.locator('.multi-tile[data-channel=beta]');
+ const betaBar=beta.locator('.z-controls.bottom-0'),betaFallback=betaTile.locator('.multi-tile-controls');
+ await betaFallback.waitFor({state:'hidden'});
+ await beta.evaluate(()=>{
+   window.waitingForControls=true;
+   document.addEventListener('kick-refined:surface-ready',event=>{
+     if(waitingForControls&&event.target.matches('.z-controls.bottom-0'))event.preventDefault();
+   },true);
+   window.originalVideo=document.querySelector('video');
+   const parsed=new DOMParser().parseFromString(playerMarkup,'text/html');
+   document.querySelector('.z-controls.bottom-0').replaceWith(parsed.querySelector('.z-controls.bottom-0'));
+ });
+ await betaTile.hover();
+ await workspace.locator('.multi-tile[data-channel=beta]:not([data-native-chrome])').waitFor({timeout:2000});
+ assert.equal(await betaFallback.isVisible(),false,'the workspace fallback stays hidden when hovering a rebuilding full player');
+ assert.equal(await betaBar.isVisible(),false,'an unhydrated replacement never exposes Kick’s raw buttons');
+ await beta.evaluate(()=>{waitingForControls=false;});
+ await beta.locator('[data-kr-unified-row]').waitFor({timeout:2000});
+ await betaFallback.waitFor({state:'hidden'});
+ assert.equal(await beta.evaluate(()=>document.querySelector('video')===originalVideo),true,'restoring Immersion controls preserves the secondary video');
+ const alphaViewport=await alpha.evaluate(()=>{window.videoBeforeFocus=document.querySelector('video');return [innerWidth,innerHeight];});
+ const verifyControlSize=async featured=>{
+   await page.waitForFunction(featured=>{
+     const tile=document.getElementById('kr-multi-root')?.shadowRoot.querySelector('.multi-tile[data-channel=alpha]');
+     const frame=tile?.querySelector('iframe'),bar=frame?.contentDocument?.querySelector('[data-kr-unified-bar]');
+     const button=bar?.querySelector('[data-kr-action=play]');
+     if(!button||tile.dataset.featured!==String(featured))return false;
+     const width=frame.getBoundingClientRect().width,scale=width/frame.clientWidth;
+     return (featured?scale>1.1:scale<.9)&&
+       Math.abs(button.getBoundingClientRect().height*scale-28)<.5&&
+       Math.abs(bar.getBoundingClientRect().width*scale-width)<1&&bar.scrollWidth<=bar.clientWidth+1;
+   },featured,{timeout:3000});
+   assert.deepEqual(await alpha.evaluate(()=>[innerWidth,innerHeight]),alphaViewport,'control sizing preserves the player viewport');
+   assert.equal(await alpha.evaluate(()=>document.querySelector('video')===videoBeforeFocus),true,'refocusing keeps the same video');
+ };
  await alpha.getByRole('button',{name:'Focus stream',exact:true}).click();await alpha.waitForFunction(()=>!document.querySelector('video').muted);assert.equal(await beta.locator('video').evaluate(video=>video.muted),true);
+ await verifyControlSize(true);
  const volume=alpha.getByRole('slider',{name:'Volume',exact:true});await volume.dispatchEvent('pointerdown');await volume.fill('29');await beta.getByRole('button',{name:'Focus stream',exact:true}).click();
  await beta.waitForFunction(()=>!document.querySelector('video').muted&&Math.abs(document.querySelector('video').volume-.29)<.001);assert.equal(await alpha.locator('video').evaluate(video=>video.muted),true,'focus mutes the previous full player');
+ await verifyControlSize(false);
+ await alphaTile.evaluate(tile=>{tile.style.height=`${tile.clientHeight+70}px`;});
+ await alpha.locator('[data-kr-unified-bar]').evaluate(bar=>{bar.style.bottom='18px';});
+ await page.waitForFunction(()=>{
+   const tile=document.getElementById('kr-multi-root').shadowRoot.querySelector('.multi-tile[data-channel=alpha]');
+   const player=tile.querySelector('.multi-player').getBoundingClientRect();
+   const frame=tile.querySelector('iframe'),box=frame.getBoundingClientRect();
+   const bar=frame.contentDocument.querySelector('[data-kr-unified-bar]').getBoundingClientRect();
+   const barBottom=box.top+bar.bottom*box.height/frame.clientHeight;
+   return player.height-box.height>20&&Math.abs(barBottom-player.bottom)<1;
+ },null,{timeout:2000});
+ await alpha.locator('[data-kr-unified-bar]').evaluate(bar=>{bar.style.removeProperty('bottom');});
+ await alphaTile.evaluate(tile=>{tile.style.removeProperty('height');});
+ await alpha.getByRole('button',{name:'Quality',exact:true}).click();await alpha.getByRole('button',{name:'1080p',exact:true}).click();
+ assert.equal(await alpha.evaluate(()=>qualitySelections),2,'quality controls still work in the side tile');
  await alpha.evaluate(()=>{const video=document.querySelector('video');video.muted=false;});await alpha.waitForFunction(()=>document.querySelector('video').muted===true);
  await beta.evaluate(()=>{document.getElementById('injected-channel-player').outerHTML=window.playerMarkup;});await beta.waitForSelector('[data-kr-full-player-root]');await beta.waitForFunction(()=>!document.querySelector('video').muted&&Math.abs(document.querySelector('video').volume-.29)<.001);
  assert.equal(await beta.locator('#page-sidebar').isVisible(),false,'isolation recovers after React replaces the player');
@@ -98,9 +149,11 @@ try{
  assert.equal(await alpha.locator('video').evaluate(video=>video.muted),true,'supplemental volume keeps exclusive audio ownership');
  await beta.getByRole('button',{name:'Mute',exact:true}).hover();await beta.locator('[aria-label="Native volume"]').evaluate(node=>node.style.display='block');
  assert.equal(await beta.getByRole('slider',{name:'Volume',exact:true}).count(),1,'hover exposes exactly one volume slider');assert.equal(await beta.locator('[aria-label="Native volume"]').isVisible(),false,'Kick volume expansion stays hidden behind the shared strip');
- assert.equal(await beta.getByRole('button',{name:'Go live',exact:true}).evaluate(node=>node.getBoundingClientRect().height),24,'LIVE uses the compact shared sizing');
+ const sizeOnScreen=()=>Number(document.documentElement.style.getPropertyValue('--kr-player-scale'))||1;
+ const liveHeight=await beta.getByRole('button',{name:'Go live',exact:true}).evaluate((node,scale)=>node.getBoundingClientRect().height*scale,await beta.evaluate(sizeOnScreen));
+ assert.ok(Math.abs(liveHeight-28)<.5,'LIVE matches the shared button height');
  assert.equal(await beta.getByRole('button',{name:'Clip',exact:true}).evaluate(node=>node.textContent.trim()),'','Clip uses the same padded icon treatment as other actions');
- const compact=await supplemental.locator('[data-kr-action=play]').evaluate(button=>({height:button.getBoundingClientRect().height,gap:getComputedStyle(button.parentElement).gap}));assert.equal(compact.height,28);assert.ok(['5px','8px'].includes(compact.gap));
+ const compact=await supplemental.locator('[data-kr-action=play]').evaluate((button,scale)=>({height:button.getBoundingClientRect().height*scale,gap:getComputedStyle(button.parentElement).gap}),await beta.evaluate(sizeOnScreen));assert.ok(Math.abs(compact.height-28)<.5);assert.ok(['5px','8px'].includes(compact.gap));
  await workspace.getByRole('button',{name:'Manage',exact:true}).click();await workspace.getByRole('button',{name:'Manage',exact:true}).click();
  await add('blocked');await workspace.getByRole('button',{name:'Use embed for blocked',exact:true}).click();await workspace.locator('.multi-tile[data-channel=blocked][data-player-mode=embed-fallback]').waitFor();await workspace.locator('.multi-tile[data-channel=blocked] iframe').contentFrame().locator('video').waitFor({state:'attached'});assert.ok(page.frames().some(frame=>frame.url().startsWith('https://player.kick.com/blocked')),'a blocked full page can fall back without relaxing framing protections');
  await workspace.getByRole('button',{name:'Switch alpha to standard embed',exact:true}).click();await workspace.locator('.multi-tile[data-channel=alpha][data-player-mode=embed]').waitFor();
@@ -109,7 +162,6 @@ try{
  await workspace.locator('iframe[name="kick-refined-full:alpha"]').contentFrame().locator('video').waitFor({state:'attached'});
  const retried=frameFor('alpha');if(engine==='firefox')for(const file of ['stream-clock.js','performance.js','player-dom.js','full-player-frame.js','player-controls.js','player-frame.js'])await retried.addScriptTag({path:`extension/${file}`});
  await retried.waitForSelector('[data-kr-full-player-root]');await workspace.getByRole('button',{name:'Switch alpha to standard embed',exact:true}).waitFor({state:'visible'});
- const alphaTile=workspace.locator('.multi-tile[data-channel=alpha]'),betaTile=workspace.locator('.multi-tile[data-channel=beta]');
  await workspace.getByRole('checkbox',{name:'Unload offscreen muted streams'}).check();
  for(const tile of [alphaTile,betaTile])await tile.evaluate(node=>{node.style.transform='translateY(4000px)';});
  await alphaTile.locator('iframe').waitFor({state:'detached'});

@@ -22,7 +22,7 @@
       scope.defer(()=>{startup.cancel(tile.startJob);tile.startJob=null;bus.detach(tile);tile.frame?.remove();tile.loading?.remove();tile.frame=null;tile.loading=tile.retry=tile.loadMessage=null;tile.frameOrigin='';});
       if(mode==='full'){
         resize.observe(tile.player);
-        scope.defer(()=>{resize.unobserve(tile.player);tile.frameViewport=null;});
+        scope.defer(()=>{resize.unobserve(tile.player);tile.frameViewport=null;tile.frameScale=1;});
       }
       const loading=document.createElement('div');loading.className='multi-player-loading';loading.hidden=mode!=='full';
       const message=document.createElement('p');message.setAttribute('role','status');message.textContent='Waiting for a full-player startup slot...';

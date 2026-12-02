@@ -36,9 +36,10 @@ try{
   const child=page.frames().find(frame=>frame.url().includes('/secondary'))||await page.waitForEvent('framenavigated',{predicate:frame=>frame.url().includes('/secondary')});
   if(engine==='firefox')for(const file of ['stream-clock.js','performance.js','player-dom.js','full-player-frame.js','player-controls.js','player-frame.js'])await child.addScriptTag({path:'extension/'+file});
   await child.waitForFunction(()=>document.querySelector('video')?.readyState>=2&&!document.querySelector('video').paused);
+  await pane.locator('.multi-player-loading').waitFor({state:'hidden'});
   await child.evaluate(()=>window.originalVideo=document.querySelector('video'));await pane.locator('iframe').evaluate(node=>window.originalStreamFrame=node);
   const viewport=await child.evaluate(()=>({width:innerWidth,height:innerHeight}));
-  const controlWidth=await child.locator('[data-kr-action="fullscreen"]').evaluate(node=>node.getBoundingClientRect().width);
+  const controlWidth=await child.locator('[data-kr-action="fullscreen"]').evaluate(node=>node.getBoundingClientRect().width*(Number(document.documentElement.style.getPropertyValue('--kr-player-scale'))||1));
   const original=await pane.locator('iframe').boundingBox();
   for(let cycle=0;cycle<6;cycle++){
    if(cycle===2)await child.locator('video').evaluate(video=>video.pause());
@@ -58,8 +59,8 @@ try{
     throw new Error(`Fullscreen did not open in ${mode}/${layout}, cycle ${cycle}: ${JSON.stringify(geometry)}`,{cause:error});
    });
    assert.deepEqual(await child.evaluate(()=>({width:innerWidth,height:innerHeight})),viewport,'fullscreen never resizes the embedded page');
-   await child.waitForFunction(()=>document.documentElement.dataset.krViewportLocked==='true'&&Number(document.documentElement.style.getPropertyValue('--kr-fullscreen-scale'))>1);
-   const physicalWidth=await child.locator('[data-kr-action="fullscreen"]').evaluate(node=>node.getBoundingClientRect().width*Number(document.documentElement.style.getPropertyValue('--kr-fullscreen-scale')));
+   await child.waitForFunction(()=>document.documentElement.dataset.krViewportLocked==='true'&&Number(document.documentElement.style.getPropertyValue('--kr-player-scale'))>1);
+   const physicalWidth=await child.locator('[data-kr-action="fullscreen"]').evaluate(node=>node.getBoundingClientRect().width*Number(document.documentElement.style.getPropertyValue('--kr-player-scale')));
    assert.ok(Math.abs(physicalWidth-controlWidth)<1,'fullscreen controls retain their physical size');
    assert.equal(await child.evaluate(()=>nativeFullscreenCalls),0,'secondary fullscreen never forwards to the replaceable native player container');
    assert.equal(await child.evaluate(()=>document.querySelector('video')===originalVideo),true,'entering fullscreen keeps the video element');

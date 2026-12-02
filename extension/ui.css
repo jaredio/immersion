@@ -477,7 +477,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 12px; }
 .inline-multi .multi-tile[data-playing="true"]:not(:hover):not(:has(:focus-visible)):not([data-hovered="true"]) .multi-tile-controls{transform:translateY(4px)}
 .inline-multi .multi-tile[data-playing="true"]:not(:hover):not(:has(:focus-visible)):not([data-hovered="true"]) .multi-tile-controls{pointer-events:auto;transform:none}
 .inline-multi .multi-quick-actions>button{transition:opacity 160ms ease}
-.inline-multi .multi-tile[data-native-chrome="true"] .multi-tile-controls{display:none!important}
+.inline-multi .multi-tile:is([data-native-chrome="true"],[data-player-mode="full"]) .multi-tile-controls{display:none!important}
 .inline-multi .multi-tile[data-native-chrome="true"] .multi-quick-actions button[aria-label^="Fullscreen"]{display:none}
 .inline-multi .multi-tile[data-native-player="true"]:not([data-native-chrome="true"]) .multi-tile-controls{position:relative;inset:auto;opacity:1;transform:none}
 .inline-multi .multi-settings-toggle{display:flex;align-items:center;justify-content:center;height:20px;position:relative}

@@ -158,9 +158,10 @@ test('a delayed player obeys the latest pause and avoids repeated media setters'
     get volume(){return volume;},set volume(value){mutations++;volume=value;}};
   const window={name:'kick-refined:test',parent,top:{},addEventListener:(name,cb)=>{listeners[name]=cb;}};
   const preview={id:'clip-creator-player',nodeType:1,muted:false,volume:.7,paused:false,closest:()=>({}),matches:selector=>selector==='video',querySelectorAll:()=>[],play(){throw Error('workspace must not play the clip preview');},pause(){throw Error('workspace must not pause the clip preview');}};
-  const document={documentElement:{append(){},hasAttribute:()=>false},createElement:()=>({}),querySelector:selector=>selector==='.z-controls.bottom-0:has(button)'&&hasControls?{}:null,addEventListener(){},querySelectorAll:()=>{videoQueries++;return present?[preview,video]:[];}};
+  const document={documentElement:{append(){},hasAttribute:()=>false},createElement:()=>({}),querySelector:()=>null,addEventListener(){},querySelectorAll:()=>{videoQueries++;return present?[preview,video]:[];}};
   class Observer{constructor(callback){observer=callback;}observe(){}}
-  vm.runInNewContext(source,{window,document,MutationObserver:Observer,setTimeout:callback=>{timers.push(callback);return timers.length;}});
+  const KickRefinedPlayerControls={sync:()=>hasControls};
+  vm.runInNewContext(source,{window,document,KickRefinedPlayerControls,MutationObserver:Observer,setTimeout:callback=>{timers.push(callback);return timers.length;}});
   const send=(revision,action)=>listeners.message({source:parent,origin:'https://kick.com',data:{type:'kick-refined:control',session:'race-test',revision,muted:true,volume:1,action}});
   send(1,'play');send(2,'pause');present=true;
   const subtree={nodeType:1,matches:()=>false,firstElementChild:video,querySelectorAll:()=>[preview,video]};
@@ -192,7 +193,7 @@ test('a delayed player obeys the latest pause and avoids repeated media setters'
   observer([{target:bar,addedNodes:[leaf],removedNodes:[]}]);
   while(timers.length)timers.shift()();
   assert.equal(videoQueries-beforeNoise,0,'controls hydration schedules a status report without a video scan');
-  assert.equal(sent.at(-1).hasNativeControls,true);
+  assert.equal(sent.at(-1).hasWorkspaceControls,true);
   present=false;observer([{target:{},addedNodes:[],removedNodes:[subtree]}]);
   while(timers.length)timers.shift()();
   assert.equal(sent.at(-1).hasVideo,false,'removing the video reports its absence');

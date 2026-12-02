@@ -44,7 +44,13 @@
       onHover:(tile,hovered)=>{tile.card.dataset.hovered=String(hovered);},
       onStatus:receivePlayerStatus
     });
-    const fullscreen=KickRefinedMultiFullscreen.create({shadow,onChange:(tile,locked,scale)=>{tile.viewportLocked=locked;tile.fullscreenScale=scale;tile.lastSettings='';if(active&&!destroyed)command(tile,!audio.has(tile.slug),{force:true});},onError:()=>notice('Fullscreen could not be opened. Try the player control again.')});
+    const fullscreen=KickRefinedMultiFullscreen.create({shadow,onChange:(tile,locked,scale)=>{
+      tile.viewportLocked=locked;tile.fullscreenScale=scale;tile.lastSettings='';
+      if(active&&!destroyed){
+        command(tile,!audio.has(tile.slug),{force:true});
+        if(!locked){railDirty=true;schedulePosition();}
+      }
+    },onError:()=>notice('Fullscreen could not be opened. Try the player control again.')});
     const layoutScheduler=KickRefinedMultiLayout.createScheduler({isActive:()=>active,run:positionNative});
     const resize = new ResizeObserver(() => {railDirty=true;schedulePosition();});
     const loaded=sessionStore.load().then(data=>{
@@ -148,13 +154,14 @@
       }
       const mounted=active&&native&&context?.player?.isConnected,tile=mounted?tiles.get(context.slug):null,show=!!tile;
       const frameScales=[];
-      if(layoutChanged)for(const tile of tiles.values())if(tile.frameViewport&&tile.frame){
+      if(layoutChanged)for(const tile of tiles.values())if(tile.frameViewport&&tile.frame&&!tile.viewportLocked){
         const {width,height}=tile.frameViewport,box=tile.player.getBoundingClientRect();
         const scale=Math.min(box.width/width,box.height/height);
         if(scale>0){
           const matches=Math.abs(box.width-width)<1&&Math.abs(box.height-height)<1;
-          const transform=matches?'none':`translate(${(box.width-width*scale)/2}px, ${(box.height-height*scale)/2}px) scale(${scale})`;
-          frameScales.push([tile.frame,transform]);
+          // Keep the frame's control bar flush with the pane bottom when the aspect ratios differ.
+          const transform=matches?'none':`translate(${(box.width-width*scale)/2}px, ${box.height-height*scale}px) scale(${scale})`;
+          frameScales.push({tile,transform,scale:matches?1:scale});
         }
       }
       if(show){
@@ -176,7 +183,12 @@
         if(changed)schedulePosition();
       }
       if(show)syncNativeChrome(tile);
-      for(const [frame,transform]of frameScales)css(frame,'--multi-frame-transform',transform);
+      for(const {tile,transform,scale} of frameScales){
+        css(tile.frame,'--multi-frame-transform',transform);
+        if(scale===(tile.frameScale??1))continue;
+        tile.frameScale=scale;
+        command(tile,!audio.has(tile.slug));
+      }
       if(chatBox)for(const [key,value]of Object.entries(chatBox))if(chat.overlay.style[key]!==value)chat.overlay.style[key]=value;
       if(!mounted)return;
       style(context.player,'pointer-events',show&&resizing===null?'auto':'none');
@@ -219,7 +231,8 @@
       muted=effectiveMute(muted);
       const live=catalog.get(tile.slug)?.live||'unknown',startedAt=catalog.get(tile.slug)?.startedAt??null,diagnostics=globalThis.KickRefinedPerf?.enabled===true;
       const accent=playerAccent();
-      const signature=`${muted}:${tile.volume}:${state.layout==='focus'&&focusKey()===tile.slug}:${startedAt}:${live}:${accent}:${diagnostics}:${tile.viewportLocked===true}:${tile.fullscreenScale||1}`;
+      const playerScale=(tile.viewportLocked?tile.fullscreenScale:tile.frameScale)??1;
+      const signature=`${muted}:${tile.volume}:${state.layout==='focus'&&focusKey()===tile.slug}:${startedAt}:${live}:${accent}:${diagnostics}:${tile.viewportLocked===true}:${playerScale}`;
       const actual=isNative(tile.slug)?nativeVideo():null;
       if(!force&&!action&&signature===tile.lastSettings&&(!isNative(tile.slug)||(actual&&actual.muted===muted&&Math.abs(actual.volume-tile.volume)<=.001)))return;
       if(['play','pause'].includes(action))tile.pendingAction=action;
@@ -232,7 +245,7 @@
         if(nextAction==='play')video.play()?.catch(reason=>{if(reason?.name==='NotAllowedError')notice('Click Play inside the current stream to enable playback.');});
         if(nextAction==='pause'&&!video.paused)video.pause();tile.pendingAction='';
         tile.playing=!video.paused&&!video.ended;updateControls(tile);
-      } else playerBus.send(tile,{muted,volume:tile.volume,focused:state.layout==='focus'&&focusKey()===tile.slug,accent,startedAt,diagnostics,viewportLocked:tile.viewportLocked===true,fullscreenScale:tile.fullscreenScale||1,...(nextAction?{action:nextAction}:{})});
+      } else playerBus.send(tile,{muted,volume:tile.volume,focused:state.layout==='focus'&&focusKey()===tile.slug,accent,startedAt,diagnostics,viewportLocked:tile.viewportLocked===true,playerScale,...(nextAction?{action:nextAction}:{})});
     }
     function updateAudioButton(button,selected,label,volume=1){
       const on=selected&&volume>0;
@@ -489,7 +502,8 @@
       const slug=tile.slug;
       streamPlayers.status(tile,data,catalog.get(slug)?.live||'unknown');
       attr(tile.card,'data-ready-state',Number.isFinite(data.readyState)?data.readyState:0);
-      if(data.hasNativeControls)tile.card.dataset.nativeChrome='true';
+      if(data.hasWorkspaceControls===true)attr(tile.card,'data-native-chrome','true');
+      else tile.card.removeAttribute('data-native-chrome');
       if(data.hasVideo)tile.pendingAction='';
       if(typeof data.playing==='boolean')tile.playing=data.playing;
       if(data.hasVideo&&(data.muted!==effectiveMute(!audio.has(slug))||(Number.isFinite(data.volume)&&Math.abs(data.volume-tile.volume)>.001)))command(tile,!audio.has(slug),{force:true});
