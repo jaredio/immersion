@@ -51,6 +51,7 @@ try{
  await workspace.locator('.channel-pool-title').filter({hasText:'beta live'}).waitFor();
  await page.evaluate(()=>{const root=document.getElementById('kr-multi-root').shadowRoot;window.keptDirectoryCard=root.querySelector('.multi-channel-card[data-channel="beta"]').closest('.channel-panel');window.keptChatOption=root.querySelector('#multi-chat-channel option[value="beta"]');});
  await workspace.getByRole('combobox',{name:'Multiview layout',exact:true}).selectOption('columns');
+ assert.equal(await workspace.getByRole('slider',{name:'Featured stream size'}).count(),0,'featured width applies only to focus layout');
  assert.equal(await workspace.locator('[data-channel-pool] .channel-pool-avatar').count(),3,'Columns also shows the stream pool');
  assert.equal(await page.evaluate(()=>{const root=document.getElementById('kr-multi-root').shadowRoot;return keptDirectoryCard===root.querySelector('.multi-channel-card[data-channel="beta"]').closest('.channel-panel')&&keptChatOption===root.querySelector('#multi-chat-channel option[value="beta"]');}),true,'unrelated layout updates preserve directory cards and chat options');
  await workspace.getByRole('combobox',{name:'Multiview layout',exact:true}).selectOption('grid');
@@ -75,6 +76,52 @@ try{
  }
  const alpha=frameFor('alpha'),beta=frameFor('beta');
  const alphaTile=workspace.locator('.multi-tile[data-channel=alpha]'),betaTile=workspace.locator('.multi-tile[data-channel=beta]');
+ const toolbar=workspace.getByRole('group',{name:'Workspace toolbar',exact:true});
+ const chatToggle=toolbar.getByRole('button',{name:'Chat',exact:true});
+ const chatLink=toolbar.getByRole('link',{name:'Open chat in a new tab'});
+ assert.match(await chatLink.getAttribute('href'),/\/popout\/nightshift\/chat$/);
+ await chatToggle.click();
+ assert.equal(await chatToggle.getAttribute('aria-pressed'),'false');
+ await page.locator('#channel-chatroom').waitFor({state:'hidden'});
+ await chatToggle.click();
+ assert.equal(await chatToggle.getAttribute('aria-pressed'),'true');
+ await page.locator('#channel-chatroom').waitFor({state:'visible'});
+ await toolbar.getByRole('button',{name:'Fullscreen multiview',exact:true}).click();
+ await toolbar.getByRole('button',{name:'Exit workspace fullscreen',exact:true}).click();
+ await toolbar.getByRole('button',{name:'Fullscreen multiview',exact:true}).waitFor();
+ await workspace.getByRole('button',{name:'Hide settings bar',exact:true}).click();
+ assert.equal(await toolbar.getByRole('button',{name:'Close multiview',exact:true}).isVisible(),true);
+ assert.equal(await workspace.locator('.multi-options').isVisible(),false);
+ await toolbar.getByRole('button',{name:'Show settings bar',exact:true}).click();
+ assert.equal(await workspace.locator('.multi-options').isVisible(),true,'expanding the toolbar restores the Manage panel');
+ const manageCaption=toolbar.getByRole('button',{name:'Manage',exact:true}).locator('.multi-action-label');
+ assert.equal(await manageCaption.isVisible(),true);
+ await toolbar.evaluate(node=>{node.style.width='310px';});
+ assert.equal(await manageCaption.isVisible(),false,'narrow toolbars retain compact icon buttons with accessible names');
+ assert.ok(await toolbar.evaluate(node=>{
+   const bounds=node.getBoundingClientRect();
+   return [...node.querySelectorAll('button,select,a[href]')].filter(control=>control.getClientRects().length).every(control=>{
+     const rect=control.getBoundingClientRect();
+     return rect.left>=bounds.left&&rect.right<=bounds.right&&rect.bottom<=bounds.bottom;
+   });
+ }),'narrow toolbar controls stay within the toolbar bounds');
+ await toolbar.evaluate(node=>{node.style.removeProperty('width');});
+ if(engine==='chromium'){
+   const cdp=await context.newCDPSession(page);
+   try{
+     await cdp.send('Browser.setPermission',{permission:{name:'clipboard-write',allowWithoutSanitization:false},setting:'denied',origin:'https://kick.com'});
+     assert.equal(await page.evaluate(async()=> (await navigator.permissions.query({name:'clipboard-write'})).state),'denied');
+     const addField=workspace.getByRole('combobox',{name:'Add channel to multiview'});
+     await addField.fill('draft-channel');
+     await workspace.getByRole('button',{name:'Copy link',exact:true}).click();
+     const shareField=workspace.getByRole('textbox',{name:'Workspace link',exact:true});
+     await shareField.waitFor();
+     assert.equal(new URL(await shareField.inputValue()).searchParams.get('refined-multi'),'nightshift,alpha,beta');
+     assert.equal(await shareField.evaluate(input=>input.readOnly&&input.selectionStart===0&&input.selectionEnd===input.value.length),true);
+     assert.equal(await addField.inputValue(),'draft-channel','manual copying preserves the add-stream draft');
+     await addField.clear();
+   }finally{await cdp.send('Browser.resetPermissions');await cdp.detach();}
+ }
  await alpha.evaluate(()=>{
    const input=document.querySelector('[aria-label="Playback timeline"]'),seekbar=document.createElement('div');
    seekbar.className='group/seekbar';
@@ -147,6 +194,7 @@ try{
    assert.equal(await alpha.evaluate(()=>document.querySelector('video')===videoBeforeFocus),true,'refocusing keeps the same video');
  };
  await alpha.getByRole('button',{name:'Focus stream',exact:true}).click();await alpha.waitForFunction(()=>!document.querySelector('video').muted);assert.equal(await beta.locator('video').evaluate(video=>video.muted),true);
+ assert.equal(await workspace.getByRole('slider',{name:'Featured stream size'}).isVisible(),true);
  await verifyControlSize(true);
  await verifySeekPreview('.overflow-hidden');
  const volume=alpha.getByRole('slider',{name:'Volume',exact:true});await volume.dispatchEvent('pointerdown');await volume.fill('29');await beta.getByRole('button',{name:'Focus stream',exact:true}).click();
@@ -156,6 +204,13 @@ try{
  await seekbar.locator('.overflow-hidden').evaluate(node=>{node.hidden=true;node.nextElementSibling.hidden=false;});
  await verifySeekPreview('.object-none');
  assert.equal(await seekbar.locator('.object-none').evaluate(node=>getComputedStyle(node).objectPosition),'-180px -101px','shrinking a sprite preview preserves its native crop');
+ const muteAll=toolbar.getByRole('button',{name:'Mute all',exact:true}),mixAudio=toolbar.getByRole('button',{name:'Mix audio',exact:true});
+ await mixAudio.click();await muteAll.click();
+ await mixAudio.click();
+ assert.equal(await mixAudio.getAttribute('aria-pressed'),'false');
+ assert.equal(await muteAll.isDisabled(),true,'disabling Mix audio keeps an explicitly muted workspace silent');
+ for(const frame of [alpha,beta])await frame.waitForFunction(()=>document.querySelector('video').muted);
+ await beta.getByRole('button',{name:'Unmute',exact:true}).click();
  await alphaTile.evaluate(tile=>{tile.style.height=`${tile.clientHeight+70}px`;});
  await alpha.locator('[data-kr-unified-bar]').evaluate(bar=>{bar.style.bottom='18px';});
  await page.waitForFunction(()=>{
@@ -219,5 +274,5 @@ try{
  await workspace.locator('iframe[name="kick-refined-full:beta"]').contentFrame().locator('video').waitFor({state:'attached'});
  assert.ok(page.frames().some(frame=>frame.url().includes('/beta?immersion-frame=full')),'a pane can choose full mode while the workspace uses embeds');
  await workspace.getByRole('button',{name:'Close multiview',exact:true}).click();assert.equal(await page.locator('#kr-multi-root').count(),0);
- assert.deepEqual(errors,[]);console.log(`${engine}: full channel isolation, two concurrent players, native quality/timeline/dialogs, focus audio, carried volume, player replacement, embed fallback and teardown passed`);
+ assert.deepEqual(errors,[]);console.log(`${engine}: workspace toolbar, full channel isolation, native quality/timeline/dialogs, focus audio, carried volume, player replacement, embed fallback and teardown passed`);
 }catch(error){for(const page of context.pages())if(page.url().startsWith('https://kick.com/'))await page.screenshot({path:`artifacts/${engine}-full-players-failure.png`}).catch(()=>{});throw error;}finally{await context.close();await browser?.close();}

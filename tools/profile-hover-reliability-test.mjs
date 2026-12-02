@@ -8,6 +8,8 @@ try{
   page.on('pageerror',error=>errors.push(error.message));
   const header=await readFile('tests/channel-header-current.html','utf8');
   await page.route('https://kick.com/**',route=>route.request().url().endsWith('/ui.css')?route.fulfill({path:'extension/ui.css'}):route.fulfill({contentType:'text/html',body:`<!doctype html><html data-kr-enabled="true"><head><meta charset="utf-8"><style>body{margin:20px;background:#09090b;color:#eee;font:14px system-ui}</style></head><body><main><div id="channel-content">${header}</div></main><div id="workspace"></div></body></html>`}));
+  await page.route(/^https:\/\/kick\.com\/(?:profile-preview-feature\.mjs|profile-preview\.js|social-profile-data\.js)$/,route=>
+    route.fulfill({contentType:'text/javascript',path:'extension'+new URL(route.request().url()).pathname}));
   await page.route('https://files.kick.com/**',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>'}));
   await page.goto('https://kick.com/soultravels');
   await page.evaluate(()=>{

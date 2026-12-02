@@ -16,12 +16,12 @@
     }
     function syncChatPicker(){
       const context=getContext(),catalog=getCatalog();
-      if(!context?.chat)return;
+      if(!context?.chat){delete panel.dataset.chatPicker;return;}
       if(!chatPicker?.isConnected){
         pickerScope?.dispose();pickerScope=scope.child();chatPicker?.remove();chatPicker=chatPickerRoot=chatHeader=null;
         const label=[...context.chat.querySelectorAll('h2,h3,span,div')].find(node=>!node.children.length&&/^(?:stream )?chat$/i.test(node.textContent.trim())&&!node.closest('button,#chatroom-messages'));
         chatHeader=context.chat.querySelector('[data-testid="chatroom-header"],header')||(label?.parentElement===context.chat?label:label?.parentElement);
-        if(!chatHeader||chatHeader.contains(context.chat.querySelector('#chatroom-messages'))||chatHeader.querySelector('textarea,[contenteditable="true"]')){chatHeader=null;return;}
+        if(!chatHeader||chatHeader.contains(context.chat.querySelector('#chatroom-messages'))||chatHeader.querySelector('textarea,[contenteditable="true"]')){chatHeader=null;delete panel.dataset.chatPicker;return;}
         if(label&&label!==chatHeader)style(label,'visibility','hidden');
         if(getComputedStyle(chatHeader).position==='static')style(chatHeader,'position','relative');
         style(chatHeader,'z-index','6');
@@ -58,7 +58,7 @@
       updateIdentity(trigger,catalog.get(selectedChat()),selectedChat());
       panel.dataset.chatPicker='native';
       chatPicker.hidden=nativePanelOpen;
-      chatPicker.style.visibility=getState().chatVisible?'visible':'hidden';
+      chatPicker.style.visibility=getState().chatVisible&&selectedChat()?'visible':'hidden';
       style(chatHeader,'visibility',getState().chatVisible&&selectedChat()===context.slug?'visible':'hidden');
     }
     function updateIdentity(node,meta,slug){const image=node.querySelector('img'),name=node.querySelector('.name');const title=meta?.title||slug;if(name.textContent!==title)name.textContent=title;image.hidden=!meta?.image;if(meta?.image&&image.getAttribute('src')!==meta.image)image.src=meta.image;}
@@ -66,20 +66,26 @@
       const context=getContext(),state=getState();
       syncChatPicker();
       const chat=selectedChat(),useNative=!!context.chat,original=chat===context.slug;panel.dataset.nativeChat=String(useNative);
-      $('.multi-chat').hidden=useNative||!state.chatVisible||!chat;
+      const visible=!!chat&&state.chatVisible;
+      $('.multi-chat').hidden=useNative||!visible;
       if(useNative){
         // The native chat may create its own stacking context (fixed/flex).
         // Lift its visible picker above the sibling popout overlay.
         style(context.chat,'z-index','6');
         const prior=originalStyle(context.branch,'display');
-        style(context.branch,'display',state.chatVisible?(prior?.value??context.branch.style.getPropertyValue('display')):'none');
-        style(context.chat,'visibility',state.chatVisible&&original?'visible':'hidden');if(chatHeader)style(chatHeader,'visibility',state.chatVisible&&original?'visible':'hidden');
+        style(context.branch,'display',visible?(prior?.value??context.branch.style.getPropertyValue('display')):'none');
+        style(context.chat,'visibility',visible&&original?'visible':'hidden');if(chatHeader)style(chatHeader,'visibility',visible&&original?'visible':'hidden');
       }
-      const needsFrame=state.chatVisible&&chat&&!(useNative&&original);
-      const url=chat?`${location.origin}/popout/${encodeURIComponent(chat)}/chat`:location.origin;$('#multi-chat-external').href=url;
+      const needsFrame=visible&&!(useNative&&original);
+      const url=chat?`${location.origin}/popout/${encodeURIComponent(chat)}/chat`:'';
+      const external=$('#multi-chat-external');external.hidden=!url;
+      if(url)external.href=url;else external.removeAttribute('href');
+      $('.multi-chat-select').hidden=!visible||chatChannels().length<2;
       if(needsFrame){if(!chatFrame){chatFrame=document.createElement('iframe');chatFrame.name='kick-refined-chat';chatFrame.title='Selected stream chat';chatFrame.style.cssText='width:100%;height:100%;border:0;display:block';chatMount().append(chatFrame);}if(chatFrame.getAttribute('src')!==url){nativePanelOpen=false;if(chatPicker)chatPicker.hidden=false;chatFrame.src=url;}if(chatOverlay)chatOverlay.hidden=false;}
       else {chatFrame?.remove();chatFrame=null;nativePanelOpen=false;if(chatPicker)chatPicker.hidden=false;if(chatOverlay)chatOverlay.hidden=true;}
-      $('#multi-chat-toggle').setAttribute('aria-pressed',String(state.chatVisible));$('#multi-chat-toggle').setAttribute('aria-label',state.chatVisible?'Hide chat':'Show chat');decorate($('#multi-chat-toggle'),'chat',state.chatVisible?'Hide chat':'Show chat');
+      const toggle=$('#multi-chat-toggle');
+      toggle.disabled=!chat;toggle.setAttribute('aria-pressed',String(visible));
+      decorate(toggle,'chat',visible?'Hide chat':'Show chat','Chat');
     }
 
     function reset(){nativePanelOpen=false;pickerScope?.dispose();pickerScope=null;chatPicker?.remove();chatFrame?.remove();chatOverlay?.remove();chatFrame=chatOverlay=chatPicker=chatPickerRoot=chatHeader=null;delete panel.dataset.chatPicker;}

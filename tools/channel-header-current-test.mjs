@@ -88,6 +88,12 @@ try{
   for(const panel of [single,multi]){
     assert.equal(await panel.locator('.channel-panel > .channel-goals').count(),0,'goals stay inside About');
     assert.equal(await panel.locator('.multi-expanded-profile .channel-goals').count(),1);
+    const about=await panel.locator('.channel-about-main').boundingBox();
+    const goals=await panel.locator('.channel-goals').boundingBox();
+    assert.ok(goals.x>about.x+about.width&&Math.abs(goals.y-about.y)<1,'goals align to the right of About');
+    const goalCards=await panel.locator('.channel-goal').all();
+    const firstGoal=await goalCards[0].boundingBox(),lastGoal=await goalCards.at(-1).boundingBox();
+    assert.ok(Math.abs(firstGoal.x-lastGoal.x)<1&&lastGoal.y>firstGoal.y+firstGoal.height,'desktop goal cards stack in the side column');
     assert.deepEqual(await panel.locator('.channel-goal-title').allTextContents(),['378 followers to go!','1,958 KICKs to go!','5 subscriptions to go!']);
     assert.deepEqual(await panel.locator('.channel-goal-count').allTextContents(),['7,622 / 8K','42 / 2K','0 / 5']);
     assert.equal(await panel.locator('.channel-goal progress').count(),3);
@@ -99,6 +105,7 @@ try{
   assert.equal(await single.locator('.channel-goal-count').nth(1).textContent(),'50 / 2K','live goal counts update');
   await page.evaluate(()=>{window.savedGoals=document.createDocumentFragment();const native=document.getElementById('native-goals');while(native.firstChild)savedGoals.append(native.firstChild);testPanel.refresh();});
   assert.equal(await single.locator('.channel-goals').count(),0,'channels without active goals have no empty goals row');
+  assert.equal(await single.locator('.multi-expanded-profile').evaluate(node=>getComputedStyle(node).display),'block','About keeps the full width when goals disappear');
   await page.evaluate(()=>{document.getElementById('native-goals').append(savedGoals);testPanel.refresh();});
   assert.equal(await single.locator('.channel-goal').count(),3,'goals loaded after the header appear automatically');
   await page.evaluate(()=>{window.extraGoals=[...document.querySelectorAll('.native-goal')].slice(1);for(const goal of extraGoals)goal.remove();testPanel.refresh();});
@@ -106,6 +113,8 @@ try{
   assert.ok(await single.locator('.channel-goal').evaluate(node=>node.getBoundingClientRect().width<=340),'a single goal keeps a compact width');
   await page.evaluate(()=>{document.getElementById('native-goals').append(...extraGoals);testPanel.refresh();});
   for(const width of [760,430]){await page.setViewportSize({width,height:900});await page.evaluate(()=>testPanel.refresh());assert.equal(await single.isVisible(),true);assert.equal(await single.locator('.channel-panel').evaluate(node=>node.scrollWidth<=node.clientWidth+1),true,'goals fit narrow layouts');}
+  const about=await single.locator('.channel-about-main').boundingBox(),stackedGoals=await single.locator('.channel-goals').boundingBox();
+  assert.ok(Math.abs(about.x-stackedGoals.x)<1&&stackedGoals.y>=about.y+about.height,'narrow layouts put goals below About');
   await page.setViewportSize({width:1180,height:900});
   await mkdir('artifacts',{recursive:true});
   await page.screenshot({path:`artifacts/${engine.name()}-current-native-header.png`,fullPage:true});

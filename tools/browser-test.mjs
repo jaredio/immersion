@@ -560,7 +560,7 @@ for (const engine of (process.env.KR_ENGINE ? [process.env.KR_ENGINE] : ['chromi
     assert.equal(await multi.locator('#multi-chat-channel').inputValue(),'aurora');
     assert.equal(await multi.locator('.multi-channel-card').count(),1);
     assert.equal(await multi.getByRole('button',{name:'Quiet view',exact:true}).count(),0);
-    assert.equal(await multi.locator('.multi-header button span').count(),0,'settings actions use icons with accessible names');
+    assert.equal(await multi.getByRole('button',{name:'Manage',exact:true}).locator('.multi-action-label').isVisible(),true,'desktop toolbar labels the management control');
     assert.equal(await multi.getByRole('button',{name:'Mute all',exact:true}).getAttribute('title'),'Mute all');
     const expandedHeaderHeight=await multi.evaluate(el=>el.getBoundingClientRect().height);
     await multi.getByRole('button',{name:'Hide settings bar',exact:true}).click();

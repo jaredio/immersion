@@ -67,13 +67,18 @@
     .channel-panel .channel-profile-region{padding:16px clamp(12px,2vw,22px) 20px;border-top:1px solid var(--kr-border,#ffffff0d)}
     .channel-panel .channel-profile-region>.multi-expanded-profile{padding:18px 0 0;border:0}
     .channel-panel .channel-profile-region [hidden]{display:none!important}
-    .channel-panel .channel-goals{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px;margin:18px 0 22px}
+    .channel-panel .channel-about-main{min-width:0}
+    .channel-panel .channel-goals{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px;margin:16px 0 0}
     .channel-panel .channel-goal{min-width:0;width:100%;max-width:340px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:13px 14px;border:1px solid #ffffff0b;border-radius:10px;background:#ffffff03}
     .channel-panel .channel-goal-heading,.channel-panel .channel-goal-footer{display:flex;align-items:center;justify-content:space-between;gap:10px}.channel-panel .channel-goal-title{font:600 13px/1.4 Inter,system-ui,sans-serif;color:#e7e7ed}.channel-panel .channel-goal-time{font-size:11px;color:#9696a6}
     .channel-panel .channel-goal-action{display:grid;place-items:center;width:30px;height:30px;flex:none;padding:6px;border:1px solid #ffffff10;border-radius:7px;background:#ffffff05;color:var(--accent);cursor:pointer}.channel-panel .channel-goal-action:hover{background:#ffffff0d}.channel-panel .channel-goal-action svg{width:16px;height:16px}
     .channel-panel .channel-goal progress{appearance:none;width:100%;height:6px;border:0;border-radius:999px;overflow:hidden;background:#ffffff0b;color:var(--accent)}.channel-panel .channel-goal progress::-webkit-progress-bar{background:#ffffff0b}.channel-panel .channel-goal progress::-webkit-progress-value{background:var(--accent);border-radius:999px}.channel-panel .channel-goal progress::-moz-progress-bar{background:var(--accent);border-radius:999px}
     .channel-panel .channel-goal-count{font-size:11px;font-weight:600;color:var(--accent);margin-left:auto}.channel-panel .channel-goal-footer img{width:24px;height:24px;object-fit:cover;border-radius:50%}
     .channel-panel .profile-panels{grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr))}
+    @container channel-card (min-width:700px){
+      .channel-panel .multi-expanded-profile:not([hidden]):has(>.channel-goals){display:grid;grid-template-columns:minmax(0,1fr) clamp(240px,33%,320px);align-items:start;gap:24px}
+      .channel-panel .multi-expanded-profile>.channel-goals{grid-template-columns:minmax(0,1fr);margin:0}
+    }
     @container channel-card (max-width:680px){.channel-panel .multi-channel-card{flex-wrap:wrap;gap:12px;padding:14px 16px 28px!important}.channel-panel .channel-identity{flex-basis:100%}.channel-panel .channel-actions{max-width:100%;flex-basis:100%;align-items:flex-start;padding:0}.channel-panel .channel-primary-actions,.channel-panel .channel-secondary-actions{justify-content:flex-start}.channel-panel .channel-avatar{width:52px;height:52px;flex-basis:52px}.channel-panel .channel-title{font-size:16px}.channel-panel .channel-identity{gap:15px}.channel-panel .multi-expanded-profile{padding:18px}}
     @media(prefers-reduced-motion:reduce){.channel-panel .channel-expand svg{transition:none}}
   `;
@@ -89,30 +94,35 @@
   }
   function bio(slug,meta,panels,{fullProfile=false,renderGoals}={}){
     const profile=document.createElement('section');profile.className='multi-expanded-profile';profile.id=`multi-profile-${slug}`;profile.setAttribute('role','region');profile.setAttribute('aria-label',`About ${meta.title||slug}`);
+    const main=document.createElement('div');main.className='channel-about-main';profile.append(main);
     const followerCount=String(meta.followers??'').replace(/\s+followers?\s*$/i,'').trim();
     if(followerCount){
       const followers=document.createElement('p');followers.className='profile-followers';
       const value=document.createElement('strong');value.textContent=followerCount;
       const label=document.createElement('span');label.textContent='Followers';
-      followers.append(icon('person'),value,' ',label);profile.append(followers);
+      followers.append(icon('person'),value,' ',label);main.append(followers);
     }
-    const text=document.createElement('div');text.className='profile-rich-text profile-bio';KickRefinedProfile.formatted(text,meta.bio||'No bio available.');profile.append(text);
+    const text=document.createElement('div');text.className='profile-rich-text profile-bio';KickRefinedProfile.formatted(text,meta.bio||'No bio available.');main.append(text);
     const socials=document.createElement('div');socials.className='profile-socials';for(const social of meta.socials||[]){const link=KickRefinedProfile.link(social.href);if(link){link.textContent=social.label;socials.append(link);}}
-    const open=KickRefinedProfile.link(`${location.origin}/${slug}${fullProfile?'?tab=overview':''}`);open.textContent=fullProfile?'Open full profile ↗':'Open channel ↗';socials.append(open);profile.append(socials);
+    const open=KickRefinedProfile.link(`${location.origin}/${slug}${fullProfile?'?tab=overview':''}`);open.textContent=fullProfile?'Open full profile ↗':'Open channel ↗';socials.append(open);main.append(socials);
     if(meta.goals?.length&&renderGoals)profile.append(renderGoals(slug,meta.goals));
-    const grid=document.createElement('div');grid.className='profile-panels';if(!panels){const message=document.createElement('p');message.className='profile-muted';message.textContent='Loading channel panels…';grid.append(message);}else for(const item of panels){if(!item.title&&!item.description&&!item.image)continue;const panel=document.createElement('article');panel.className='profile-panel';if(item.image){const image=KickRefinedProfile.image(item.image,item.title||'Channel panel');if(image){const link=KickRefinedProfile.link(item.href);if(link){link.append(image);panel.append(link);}else panel.append(image);}}if(item.title){const heading=document.createElement('h4');heading.textContent=item.title;panel.append(heading);}if(item.description){const description=document.createElement('div');description.className='profile-rich-text';KickRefinedProfile.formatted(description,item.description);panel.append(description);}grid.append(panel);}profile.append(grid);KickRefinedProfile.decorateSocials(profile);
-    profile._bioKeys=[followerCount,meta.bio||'',JSON.stringify([slug,fullProfile,meta.socials||[]]),null,JSON.stringify(panels??null)];return profile;
+    const grid=document.createElement('div');grid.className='profile-panels';if(!panels){const message=document.createElement('p');message.className='profile-muted';message.textContent='Loading channel panels…';grid.append(message);}else for(const item of panels){if(!item.title&&!item.description&&!item.image)continue;const panel=document.createElement('article');panel.className='profile-panel';if(item.image){const image=KickRefinedProfile.image(item.image,item.title||'Channel panel');if(image){const link=KickRefinedProfile.link(item.href);if(link){link.append(image);panel.append(link);}else panel.append(image);}}if(item.title){const heading=document.createElement('h4');heading.textContent=item.title;panel.append(heading);}if(item.description){const description=document.createElement('div');description.className='profile-rich-text';KickRefinedProfile.formatted(description,item.description);panel.append(description);}grid.append(panel);}main.append(grid);KickRefinedProfile.decorateSocials(profile);
+    profile._bioKeys=[followerCount,meta.bio||'',JSON.stringify([slug,fullProfile,meta.socials||[]]),JSON.stringify(panels??null)];return profile;
   }
   function updateBio(previous,next){
     if(!previous||previous.id!==next.id)return next;
     // Viewer/title updates must not disconnect social anchors or their active hover requests.
-    const sections=['.profile-followers','.profile-bio','.profile-socials','.channel-goals','.profile-panels'];
+    const sections=['.profile-followers','.profile-bio','.profile-socials','.profile-panels'];
+    const previousMain=previous.firstElementChild,nextMain=next.firstElementChild;
     for(let index=0;index<sections.length;index++){
-      if(index!==3&&previous._bioKeys?.[index]===next._bioKeys[index])continue;
-      const old=previous.querySelector(`:scope > ${sections[index]}`),replacement=next.querySelector(`:scope > ${sections[index]}`);
+      if(previous._bioKeys?.[index]===next._bioKeys[index])continue;
+      const old=previousMain.querySelector(`:scope > ${sections[index]}`),replacement=nextMain.querySelector(`:scope > ${sections[index]}`);
       if(old){if(replacement)old.replaceWith(replacement);else old.remove();}
-      else if(replacement)previous.insertBefore(replacement,sections.slice(index+1).map(selector=>previous.querySelector(`:scope > ${selector}`)).find(Boolean)||null);
+      else if(replacement)previousMain.insertBefore(replacement,sections.slice(index+1).map(selector=>previousMain.querySelector(`:scope > ${selector}`)).find(Boolean)||null);
     }
+    const oldGoals=previous.querySelector(':scope > .channel-goals'),newGoals=next.querySelector(':scope > .channel-goals');
+    if(oldGoals){if(newGoals)oldGoals.replaceWith(newGoals);else oldGoals.remove();}
+    else if(newGoals)previous.append(newGoals);
     previous._bioKeys=next._bioKeys;previous.setAttribute('aria-label',next.getAttribute('aria-label'));return previous;
   }
   function create({support,enabled=true,onChange,integratedProfile=false}={}){
