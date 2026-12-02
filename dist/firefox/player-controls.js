@@ -5,6 +5,9 @@
   const states=new WeakMap(),roots=new WeakMap(),clocks=new Set();let clockTimer=0;
   const unifiedRow='[data-kr-unified-row]';
   const nativeControl='button,.z-controls';
+  const nativeSeekbar='[data-kr-native-timeline][class~="group/seekbar"]';
+  const seekbarOverlay=`${nativeSeekbar} > .absolute >`;
+  const thumbnail=':is([aria-hidden="true"].overflow-hidden,img.object-none)';
   function updateClock(state){
     const time=globalThis.KickRefinedStreamClock?.format(state.options.getState().startedAt)||'';
     if(state.elapsed.textContent!==time){state.elapsed.textContent=time;globalThis.KickRefinedPerf?.count('controls.clockUpdates');}
@@ -15,7 +18,30 @@
   function clockTick(){for(const state of clocks)if(!state.row.isConnected)clocks.delete(state);else if(!document.hidden)updateClock(state);scheduleClock();}
   function syncClock(state){updateClock(state);scheduleClock();}
   document.addEventListener('visibilitychange',()=>{if(document.hidden)scheduleClock();else clockTick();});
-  function releaseState(state){if(state){clocks.delete(state);state.row.remove();}if(!clocks.size&&clockTimer){clearInterval(clockTimer);clockTimer=0;}}
+  function releaseState(state){
+    if(state){
+      clocks.delete(state);state.row.remove();
+      state.bar.removeEventListener('pointermove',positionSeekPreview,true);
+      state.bar.removeEventListener('pointerdown',positionSeekPreview,true);
+      state.bar.style.removeProperty('--kr-seek-hover');
+      state.bar.style.removeProperty('--kr-seek-sprite-scale');
+    }
+    if(!clocks.size&&clockTimer){clearInterval(clockTimer);clockTimer=0;}
+  }
+
+  function positionSeekPreview(event){
+    const timeline=event.target.closest?.(nativeSeekbar);
+    if(timeline?.parentElement!==event.currentTarget)return;
+    const {left,width}=timeline.getBoundingClientRect();
+    if(!width)return;
+    // The cursor is in viewport pixels. Use its fraction of the displayed track
+    // to position the native overlays in the control bar's layout coordinates.
+    const fraction=Math.min(1,Math.max(0,(event.clientX-left)/width));
+    const spriteScale=String(Math.min(1,timeline.clientWidth*.12/101));
+    const style=event.currentTarget.style;
+    style.setProperty('--kr-seek-hover',`${fraction*100}cqw`);
+    if(style.getPropertyValue('--kr-seek-sprite-scale')!==spriteScale)style.setProperty('--kr-seek-sprite-scale',spriteScale);
+  }
 
   const paths={share:'M18 7a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 23a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 10l7-5M8 14l7 5',report:'M12 3 2 21h20zM12 9v5m0 3v1',play:'m8 5 11 7-11 7z',pause:'M8 5v14M16 5v14',mute:'m11 5-5 4H3v6h3l5 4zM16 9l5 6m0-6-5 6',sound:'m11 5-5 4H3v6h3l5 4zM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',clip:'M4 9h16v11H4zM4 9l-1-4 16-3 1 4zM8 4l3 4m3-5 3 4',theatre:'M3 5h18v14H3zM7 5v14m10-14v14',pip:'M3 4h18v16H3zM12 12h7v6h-7z',fullscreen:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',settings:'M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',focus:'M3 4h18v16H3zM15 4v16',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'};
   const svg=name=>!paths[name]?'':`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
@@ -25,6 +51,15 @@
     [data-kr-unified-source]{display:none!important}
     [data-kr-unified-player] .z-controls:not(.bottom-0):not(:has(.z-controls.bottom-0)){display:none!important}
     [data-kr-unified-bar]>[data-kr-native-timeline]{position:relative!important;inset:auto!important;box-sizing:border-box!important;width:100%!important;max-width:100%!important;flex:none!important}
+    ${seekbarOverlay} :is(.tabular-nums,${thumbnail}){
+      top:auto!important;left:0!important;pointer-events:none!important;transform-origin:bottom left;
+      transform:translateX(clamp(0px,calc(var(--kr-seek-hover,0cqw) - 50% * var(--kr-seek-scale,1)),calc(100cqw - 100% * var(--kr-seek-scale,1)))) scale(var(--kr-seek-scale,1))!important
+    }
+    ${seekbarOverlay} .tabular-nums{bottom:4px!important;padding:2px 4px!important;line-height:14px!important}
+    ${seekbarOverlay} ${thumbnail}{bottom:24px!important}
+    ${seekbarOverlay} [aria-hidden="true"].overflow-hidden{height:min(101px,12cqw)!important;max-width:100cqw!important}
+    /* Keep the sprite's crop and object-position intact while shrinking its painted size. */
+    ${seekbarOverlay} img.object-none{width:180px!important;height:101px!important;--kr-seek-scale:var(--kr-seek-sprite-scale,1)}
     [data-kr-unified-bar] [data-kr-unified-row]{display:flex!important;align-items:center!important;gap:8px!important;width:100%!important;min-height:28px!important;flex:none!important;color:#dcdce7;font:11px/1 system-ui;box-sizing:border-box}
     [data-kr-unified-bar] [data-kr-unified-row] button{display:inline-flex!important;align-items:center!important;justify-content:center!important;box-sizing:border-box!important;flex:0 0 auto!important;width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;margin:0!important;padding:5px!important;border:1px solid #ffffff12!important;border-radius:7px!important;background:#ffffff05!important;color:#dcdce7!important;font:11px/1 system-ui!important;cursor:pointer}
     [data-kr-unified-row] button:hover{color:var(--kr-player-accent,var(--kr-accent,#b0ff8c))!important;background:#ffffff12!important}
@@ -103,7 +138,9 @@
     if(!bar.hasAttribute('data-kr-unified-bar'))bar.setAttribute('data-kr-unified-bar','');let state=states.get(bar);
     if(!state){
       const row=document.createElement('div');row.dataset.krUnifiedRow='';
-      state={row,buttons:{},sources:{},options};states.set(bar,state);
+      state={bar,row,buttons:{},sources:{},options};states.set(bar,state);
+      bar.addEventListener('pointermove',positionSeekPreview,true);
+      bar.addEventListener('pointerdown',positionSeekPreview,true);
       const button=(key,label,handler)=>{const node=document.createElement('button');node.type='button';node.dataset.krAction=key;node.title=label;node.setAttribute('aria-label',label);node.innerHTML=svg(key);node.addEventListener('click',event=>{event.stopPropagation();handler();});row.append(node);state.buttons[key]=node;return node;};
       button('play','Pause',()=>state.options.onToggle());
       button('sound','Mute',()=>{const current=state.options.getState();state.options.onVolume(!current.muted,current.volume);});

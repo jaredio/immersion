@@ -75,6 +75,43 @@ try{
  }
  const alpha=frameFor('alpha'),beta=frameFor('beta');
  const alphaTile=workspace.locator('.multi-tile[data-channel=alpha]'),betaTile=workspace.locator('.multi-tile[data-channel=beta]');
+ await alpha.evaluate(()=>{
+   const input=document.querySelector('[aria-label="Playback timeline"]'),seekbar=document.createElement('div');
+   seekbar.className='group/seekbar';
+   seekbar.style.height='20px';
+   seekbar.innerHTML=`<div class="absolute" style="position:absolute;top:10px;width:100%;pointer-events:none">
+     <span class="tabular-nums" style="position:absolute;top:-40px">-1:10</span>
+     <div aria-hidden="true" class="overflow-hidden" style="position:absolute;top:-150px;height:101px;visibility:hidden"><div style="height:100%;aspect-ratio:16/9"></div></div>
+     <img class="object-none" alt="" hidden style="position:absolute;top:-150px;width:180px;height:101px;object-fit:none;object-position:-180px -101px">
+   </div>`;
+   input.style.cssText='inset:0;width:100%;height:20px;margin:0';
+   input.before(seekbar);seekbar.append(input);
+   seekbar.addEventListener('pointermove',event=>{
+     const {left,width}=seekbar.getBoundingClientRect();
+     for(const overlay of seekbar.firstElementChild.children){
+       const x=Math.max(0,Math.min(width-overlay.offsetWidth,event.clientX-left-overlay.offsetWidth/2));
+       overlay.style.transform=`translateX(${x}px)`;
+       overlay.style.visibility='visible';
+     }
+   });
+ });
+ const seekbar=alpha.locator('[data-kr-native-timeline][class~="group/seekbar"]');
+ const verifySeekPreview=async thumbnail=>{
+   await seekbar.scrollIntoViewIfNeeded();
+   const track=await seekbar.boundingBox(),preview=seekbar.locator(thumbnail),time=seekbar.locator('.tabular-nums');
+   for(const fraction of [.02,.43,.98]){
+     const x=track.x+track.width*fraction;
+     await page.mouse.move(x,track.y+track.height/2);
+     const box=await preview.boundingBox(),label=await time.boundingBox();
+     assert.ok(box.width<=Math.min(182,track.width*.24),`thumbnail fits the tile (${box.width} of ${track.width})`);
+     for(const overlay of [box,label]){
+       const left=Math.max(track.x,Math.min(track.x+track.width-overlay.width,x-overlay.width/2));
+       assert.ok(Math.abs(overlay.x-left)<2,`timeline overlay follows the mouse and stays inside the track at ${fraction}`);
+     }
+     assert.ok(box.y+box.height<label.y&&label.y+label.height<track.y+track.height,'thumbnail and timestamp stack above the timeline');
+   }
+ };
+ await verifySeekPreview('.overflow-hidden');
  const betaBar=beta.locator('.z-controls.bottom-0'),betaFallback=betaTile.locator('.multi-tile-controls');
  await betaFallback.waitFor({state:'hidden'});
  await beta.evaluate(()=>{
@@ -111,9 +148,14 @@ try{
  };
  await alpha.getByRole('button',{name:'Focus stream',exact:true}).click();await alpha.waitForFunction(()=>!document.querySelector('video').muted);assert.equal(await beta.locator('video').evaluate(video=>video.muted),true);
  await verifyControlSize(true);
+ await verifySeekPreview('.overflow-hidden');
  const volume=alpha.getByRole('slider',{name:'Volume',exact:true});await volume.dispatchEvent('pointerdown');await volume.fill('29');await beta.getByRole('button',{name:'Focus stream',exact:true}).click();
  await beta.waitForFunction(()=>!document.querySelector('video').muted&&Math.abs(document.querySelector('video').volume-.29)<.001);assert.equal(await alpha.locator('video').evaluate(video=>video.muted),true,'focus mutes the previous full player');
  await verifyControlSize(false);
+ await verifySeekPreview('.overflow-hidden');
+ await seekbar.locator('.overflow-hidden').evaluate(node=>{node.hidden=true;node.nextElementSibling.hidden=false;});
+ await verifySeekPreview('.object-none');
+ assert.equal(await seekbar.locator('.object-none').evaluate(node=>getComputedStyle(node).objectPosition),'-180px -101px','shrinking a sprite preview preserves its native crop');
  await alphaTile.evaluate(tile=>{tile.style.height=`${tile.clientHeight+70}px`;});
  await alpha.locator('[data-kr-unified-bar]').evaluate(bar=>{bar.style.bottom='18px';});
  await page.waitForFunction(()=>{
