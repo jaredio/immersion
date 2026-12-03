@@ -117,6 +117,7 @@
       const rows = new Set();
       for (const record of records) {
         if (record.type === 'attributes' && !subscriber.attributes.has(record.attributeName)) continue;
+        if (record.type === 'characterData' && !subscriber.characterData) continue;
         if(!relevantChatChange(record,subscriber.kind))continue;
         let found = indexed.get(record);
         if (!found) {
@@ -142,7 +143,8 @@
 
   function observeChat() {
     const attributes = [...new Set([...chats].flatMap(subscriber => [...subscriber.attributes]))].sort();
-    const signature = attributes.join(',');
+    const characterData = [...chats].some(subscriber => subscriber.characterData);
+    const signature = JSON.stringify([attributes, characterData]);
     if (watchingChat && currentChat && chats.size && signature === chatAttributes) return;
     const pending = chatObserver.takeRecords();
     if (pending.length) dispatchChat(pending);
@@ -151,7 +153,7 @@
     chatAttributes = signature;
     if (currentChat && chats.size) {
       chatObserver.observe(currentChat, {
-        childList: true, subtree: true,
+        childList: true, subtree: true, characterData,
         ...(attributes.length ? {attributes: true, attributeFilter: attributes} : {})
       });
       watchingChat = true;
@@ -238,9 +240,9 @@
     return () => { pages.delete(subscriber); observePage(); };
   }
 
-  function subscribeChat({onContainer, onRows, kind, attributes = ['href', 'data-index']}) {
+  function subscribeChat({onContainer, onRows, kind, characterData = false, attributes = ['href', 'data-index']}) {
     const filter = new Set(attributes);
-    const subscriber = {onContainer, onRows, kind, attributes: filter, attributeKey: JSON.stringify([kind,...[...filter].sort()])};
+    const subscriber = {onContainer, onRows, kind, characterData, attributes: filter, attributeKey: JSON.stringify([kind, characterData, [...filter].sort()])};
     let disposed = false;
     return {
       setEnabled(enabled) {

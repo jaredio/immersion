@@ -152,6 +152,15 @@ html[data-kr-enabled="true"] #chatroom-messages {
   --chatroom-font-size: var(--kr-font-size, 14px) !important;
 }
 html[data-kr-enabled="true"] #chatroom-messages [data-index] { font-size: var(--kr-font-size, 14px) !important; }
+html[data-kr-enabled="true"] #chatroom-messages [data-kr-deleted-chat] { color: #ff939e !important; }
+html[data-kr-enabled="true"] #chatroom-messages .font-semibold:has(+ [data-kr-deleted-chat]) {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 html[data-kr-enabled="true"] [data-testid="chat-input"] {
   background: transparent !important;
   border: 0 !important;

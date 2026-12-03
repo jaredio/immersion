@@ -52,7 +52,10 @@
         "polish.css"
       ],
       "js": [
-        "theme-start.js"
+        "theme-start.js",
+        "dom.js",
+        "deleted-chat.js",
+        "moderation-notices.js"
       ],
       "run_at": "document_start",
       "all_frames": true
@@ -65,7 +68,8 @@
       "js": [
         "page-ready.js",
         "scroll.js",
-        "native-search-bridge.js"
+        "native-search-bridge.js",
+        "moderation-bridge.js"
       ],
       "run_at": "document_start",
       "world": "MAIN",
@@ -83,7 +87,6 @@
       "js": [
         "shared.js",
         "settings-store.js",
-        "dom.js",
         "ui.js",
         "profile.js",
         "support-data.js",
@@ -138,7 +141,6 @@
       ],
       "js": [
         "shared.js",
-        "dom.js",
         "chat-clips.js",
         "clip-bridge.js",
         "x-post-data.js",

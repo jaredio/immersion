@@ -10,6 +10,7 @@
     compact: false,
     hideRecommended: false,
     textOnly: false,
+    deletedChat: true,
     chatClips: true,
     xEmbeds: true,
     mediaEmbeds: true,
@@ -21,7 +22,7 @@
   function normalize(input = {}) {
     const source = input && typeof input === 'object' ? input : {};
     const result = { ...defaults };
-    for (const key of ['enabled', 'performance', 'fastChat', 'blockTelemetry', 'diagnostics', 'compact', 'hideRecommended', 'textOnly', 'chatClips', 'xEmbeds', 'mediaEmbeds']) {
+    for (const key of ['enabled', 'performance', 'fastChat', 'blockTelemetry', 'diagnostics', 'compact', 'hideRecommended', 'textOnly', 'deletedChat', 'chatClips', 'xEmbeds', 'mediaEmbeds']) {
       if (typeof source[key] === 'boolean') result[key] = source[key];
     }
     for (const [key, min, max] of [['chatWidth', 280, 440], ['fontSize', 12, 18]]) {

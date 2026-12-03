@@ -6,16 +6,17 @@ html[data-kr-enabled="true"] .kr-support-button:focus-visible{outline:2px solid 
 html[data-kr-enabled="true"] .kr-support-button svg{display:block!important;width:17px!important;height:17px!important;flex:0 0 17px!important;color:#a1e7c8;fill:none!important}
 /* Native live alerts keep their routing, duration, stacking and dismiss action. */
 html[data-kr-enabled="true"] main[data-kr-multi-active="true"] { scroll-behavior:auto!important;overflow-anchor:none;scrollbar-gutter:stable; }
-html[data-kr-enabled="true"] .max-w-xvw:has(> a[title="Watch now"]) {
+html[data-kr-enabled="true"] :is(.max-w-xvw:has(> a[title="Watch now"]), [data-kr-moderation-notice]) {
   display:flex!important;align-items:center!important;gap:12px!important;padding:12px!important;box-sizing:border-box!important;width:min(400px,calc(100vw - 24px))!important;max-width:100%!important;margin-inline-start:auto;min-width:0;background:#16161c!important;color:#ededf5!important;border:1px solid #ffffff15!important;border-radius:13px!important;box-shadow:0 10px 32px #0006!important;
-  & > a[title="Watch now"] { display:flex!important;align-items:center!important;gap:10px!important;flex:1;min-width:0;text-decoration:none!important; }
-  & > a[title="Watch now"] > img { width:36px!important;height:36px!important;flex-shrink:0;object-fit:cover;border-radius:10px!important; }
-  & > a[title="Watch now"] > div { min-width:0;gap:3px; }
-  & > a[title="Watch now"] > div > :first-child { display:block;color:#bdbdca!important;font-size:14px!important;line-height:1.4!important; }
-  & > a[title="Watch now"] > div > :first-child .font-bold { color:#f1f1f7!important;font-weight:650!important; }
-  & > a[title="Watch now"] > div > :last-child:not(:first-child) { display:block!important;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#898999!important;font-size:12px!important;line-height:1.4!important; }
-  & > div { display:flex!important;align-items:center;gap:6px!important;flex-shrink:0; }
-  & > div > a { display:inline-flex!important;align-items:center;justify-content:center;gap:6px!important;height:32px!important;min-height:32px!important;padding:0 10px!important;border:1px solid rgba(var(--kr-accent-rgb),.24)!important;border-radius:8px!important;background:rgba(var(--kr-accent-rgb),.09)!important;color:var(--kr-accent)!important;font-size:13px!important;font-weight:600!important;text-decoration:none!important; }
+  & > :is(a[title="Watch now"], .kr-moderation-body) { display:flex!important;align-items:center!important;gap:10px!important;flex:1;min-width:0;text-decoration:none!important; }
+  & > :is(a[title="Watch now"], .kr-moderation-body) > :is(img, .kr-moderation-icon) { width:36px!important;height:36px!important;flex-shrink:0;object-fit:cover;border-radius:10px!important; }
+  & > :is(a[title="Watch now"], .kr-moderation-body) > div { min-width:0;gap:3px; }
+  & > :is(a[title="Watch now"], .kr-moderation-body) > div > :first-child { display:block;color:#bdbdca!important;font-size:14px!important;line-height:1.4!important; }
+  & > a[title="Watch now"] > div > :first-child .font-bold, & > .kr-moderation-body > div > .kr-moderation-title { color:#f1f1f7!important;font-weight:650!important; }
+  & > :is(a[title="Watch now"], .kr-moderation-body) > div > :last-child:not(:first-child) { display:block!important;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#898999!important;font-size:12px!important;line-height:1.4!important; }
+  & > div:not(.kr-moderation-body) { display:flex!important;align-items:center;gap:6px!important;flex-shrink:0; }
+  & > div > :is(a, .kr-moderation-duration) { display:inline-flex!important;align-items:center;justify-content:center;gap:6px!important;height:32px!important;min-height:32px!important;padding:0 10px!important;border:1px solid rgba(var(--kr-accent-rgb),.24)!important;border-radius:8px!important;background:rgba(var(--kr-accent-rgb),.09)!important;color:var(--kr-accent)!important;font-size:13px!important;font-weight:600!important;text-decoration:none!important; }
+  & > div > .kr-moderation-duration { color:#ff939e!important;background:#ff939e13!important;border-color:#ff939e40!important; }
   & > div > a:hover { background:rgba(var(--kr-accent-rgb),.17)!important;border-color:rgba(var(--kr-accent-rgb),.4)!important; }
   & > div > a svg { width:14px!important;height:14px!important; }
   & > div > button { display:grid!important;place-items:center;width:28px!important;height:28px!important;min-width:28px!important;padding:6px!important;border:0!important;border-radius:7px!important;background:transparent!important;color:#8e8e9e!important; }
@@ -23,8 +24,29 @@ html[data-kr-enabled="true"] .max-w-xvw:has(> a[title="Watch now"]) {
   & > div > button svg { width:15px!important;height:15px!important; }
   @media(max-width:480px) {
     padding:10px!important;gap:8px!important;
-    & > div > a { padding:0 8px!important; }
+    & > div > :is(a, .kr-moderation-duration) { padding:0 8px!important; }
   }
+}
+#kr-moderation-notices { position:fixed;inset-inline-end:12px;top:calc(var(--navbar-height,64px) + 10px);display:flex;flex-direction:column;gap:8px;z-index:2147483646;pointer-events:none;background:transparent; }
+#kr-moderation-notices[data-popout] { top:12px; }
+html:not([data-kr-enabled="true"]) #kr-moderation-notices { display:none; }
+[data-kr-moderation-notice] { pointer-events:auto; }
+.kr-moderation-title { overflow-wrap:anywhere; }
+.kr-moderation-duration { max-width:112px;line-height:1.1;text-align:center; }
+.kr-moderation-icon { display:grid;place-items:center; }
+.kr-moderation-icon svg { width:32px;height:32px; }
+[data-kr-timeout-countdown] { display:none; }
+html[data-kr-enabled="true"] #chat-input-wrapper [data-testid="chat-input"][contenteditable="false"] {
+  & + div:has(+ [data-kr-timeout-countdown]) { visibility:hidden; }
+  & + div + [data-kr-timeout-countdown] {
+    position:absolute;inset-inline:4px;top:50%;transform:translateY(-50%);display:flex;gap:4px;align-items:center;
+    color:#96969f;font-size:var(--kr-font-size,14px);line-height:1.4;pointer-events:none;white-space:nowrap;
+    & > :first-child { overflow:hidden;text-overflow:ellipsis; }
+    & > :last-child { flex:none;font-variant-numeric:tabular-nums; }
+  }
+}
+@media(max-width:360px) {
+  .kr-moderation-duration { max-width:82px;font-size:12px!important; }
 }
 #kr-multi-root { display:block;position:relative;flex:0 0 auto;width:100%;min-width:0; }
 html[data-kr-enabled="true"] main[data-kr-multi-active="true"] #channel-content[class*="channel-desktop-reduced-banner"] { margin-block-start:0!important; }
