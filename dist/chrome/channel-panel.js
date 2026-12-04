@@ -82,6 +82,7 @@
     @container channel-card (max-width:680px){.channel-panel .multi-channel-card{flex-wrap:wrap;gap:12px;padding:14px 16px 28px!important}.channel-panel .channel-identity{flex-basis:100%}.channel-panel .channel-actions{max-width:100%;flex-basis:100%;align-items:flex-start;padding:0}.channel-panel .channel-primary-actions,.channel-panel .channel-secondary-actions{justify-content:flex-start}.channel-panel .channel-avatar{width:52px;height:52px;flex-basis:52px}.channel-panel .channel-title{font-size:16px}.channel-panel .channel-identity{gap:15px}.channel-panel .multi-expanded-profile{padding:18px}}
     :host([data-offline-profile]) .channel-panel {
       --profile-inset: clamp(16px,4cqi,40px);
+      --profile-glass:#383943;
       border:0;
       border-radius:0;
       background:none;
@@ -112,28 +113,55 @@
     .channel-cover img[hidden] {display:none}
     .channel-cover:has(img:not([hidden]))::after {content:'';position:absolute;inset:0;background:linear-gradient(0deg,#101014 0%,#101014db 20%,#1010146b 62%,#10101421 100%)}
     :host([data-offline-profile]) .channel-avatar {width:72px;height:72px;flex-basis:72px;box-shadow:0 0 0 4px #101014a6}
-    :host([data-offline-profile]) .channel-name {font-size:clamp(23px,3.6cqi,38px);font-weight:650;line-height:1.12;overflow-wrap:anywhere}
-    .channel-profile-name {display:flex;min-width:0;margin:0;font:inherit}
+    .channel-profile-name {display:flex;min-width:0;max-width:100%;margin:0;font:inherit;font-size:clamp(22px,2.8cqi,30px);font-weight:650;line-height:1.2}
+    .channel-panel .channel-profile-name :is(.channel-name-button,.channel-name) {font:inherit;min-width:0}
+    .channel-panel .channel-profile-name .channel-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .channel-panel .channel-profile-name .channel-name-button>svg {width:.85em;height:.85em;flex:none}
+    :host([data-offline-profile]) .channel-title {font-size:13px;line-height:1.4;color:#c7c7d2}
     .channel-profile-meta {display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;color:#b9b9c8;font-size:12px;line-height:1.5}
     .channel-offline-state {display:inline-flex;align-items:center;gap:6px}
     .channel-offline-state::before {content:'';width:6px;height:6px;border-radius:50%;background:#9191a4}
     .channel-profile-meta > :not(:first-child) {padding-inline-start:12px;border-inline-start:1px solid #ffffff26}
     :host([data-offline-profile]) .channel-category:hover {color:var(--accent)}
     :host([data-offline-profile]) .channel-actions {padding:0}
+    :host([data-offline-profile]) .multi-channel-card :is(.channel-action,.kr-support-button,.channel-expand) {
+      --action-fill:var(--profile-glass);
+      --action-border:#ffffff36;
+      background:color-mix(in srgb,var(--action-fill) var(--action-opacity,74%),transparent);
+      border:1px solid var(--action-border);
+      backdrop-filter:blur(10px);
+    }
+    :host([data-offline-profile]) .multi-channel-card :is(.channel-action,.kr-support-button,.channel-expand):not([data-kind=subscribe]):hover {
+      --action-opacity:86%;
+    }
+    :host([data-offline-profile]) .channel-action[aria-pressed=true] {
+      --action-fill:color-mix(in srgb,var(--accent) 16%,var(--profile-glass));
+      --action-border:color-mix(in srgb,var(--accent) 42%,transparent);
+    }
+    :host([data-offline-profile]) .multi-channel-card .channel-action[data-kind=subscribe] {
+      --action-fill:var(--accent);
+      --action-opacity:100%;
+      --action-border:transparent;
+      backdrop-filter:none;
+    }
+    :host([data-offline-profile]) .channel-primary-actions :is(.channel-action:not([data-icon-only]),.kr-support-button) {min-width:0}
     :host([data-offline-profile]) .channel-secondary-actions:empty {display:none}
-    :host([data-offline-profile]) .channel-expand {position:static;transform:none;width:32px;height:38px;flex:none;padding:0;background:#11111570}
+    :host([data-offline-profile]) .channel-expand {position:static;transform:none;width:32px;height:38px;flex:none;padding:0}
     :host([data-offline-profile]) .channel-profile-region {padding:0 var(--profile-inset);border-top:0}
     :host([data-offline-profile]) .channel-profile-region > .multi-expanded-profile {padding-top:24px}
     :host([data-offline-profile]) .channel-profile-region .profile-followers {display:none}
     :host([data-offline-profile]) .channel-profile-region .profile-panel {padding:12px 0 0;border:0;border-top:1px solid #ffffff12;border-radius:0;background:none}
-    @container channel-card (max-width:680px) {
-      :host([data-offline-profile]) .multi-channel-card {align-items:flex-start;padding-block:24px!important}
+    @container channel-card (max-width:740px) {
+      :host([data-offline-profile]) .multi-channel-card {flex-wrap:wrap;align-items:flex-start;padding-block:24px!important}
       :host([data-offline-profile]) .multi-channel-card:has(.channel-cover img:not([hidden])) {align-items:flex-start;padding-block:24px!important}
       .channel-cover:has(img:not([hidden]))::after {background:linear-gradient(0deg,#101014 0%,#101014a6 65%,#101014a6 100%)}
-      :host([data-offline-profile]) .channel-identity {padding-inline-end:40px}
+      :host([data-offline-profile]) .channel-identity {flex-basis:100%;padding-inline-end:38px;gap:12px}
+      .channel-profile-name {font-size:clamp(20px,3.5cqi,24px)}
       :host([data-offline-profile]) .channel-avatar {width:52px;height:52px;flex-basis:52px}
       :host([data-offline-profile]) .channel-profile-meta > :not(:first-child) {padding-inline-start:0;border:0}
-      :host([data-offline-profile]) .channel-primary-actions :is(.channel-action:not([data-icon-only]),.kr-support-button) {min-width:0;padding-inline:10px}
+      :host([data-offline-profile]) .channel-actions {max-width:100%;flex-basis:100%;align-items:flex-start}
+      :host([data-offline-profile]) :is(.channel-primary-actions,.channel-secondary-actions) {justify-content:flex-start}
+      :host([data-offline-profile]) .channel-primary-actions :is(.channel-action:not([data-icon-only]),.kr-support-button) {padding-inline:10px}
       :host([data-offline-profile]) .channel-expand {position:absolute;inset:24px var(--profile-inset) auto auto}
     }
     @media(prefers-reduced-motion:reduce){.channel-panel .channel-expand svg{transition:none}}
@@ -302,7 +330,7 @@
       if(clickableName){name.type='button';name.addEventListener('click',()=>onOpenProfile?onOpenProfile():native.nameButton.isConnected&&invoke(native.nameButton,name));}
       const label=document.createElement('strong');label.className='channel-name';label.textContent=info.title||channel;name.append(label);
       if(info.verified)name.append(verificationBadge(info.verified instanceof Element?info.verified:verifiedVisual));
-      if(offlineProfile){const heading=document.createElement('h1');heading.className='channel-profile-name';heading.append(name);nameLine.append(heading);}
+      if(offlineProfile){const heading=document.createElement('h1');heading.className='channel-profile-name';name.title=label.textContent;heading.append(name);nameLine.append(heading);}
       else nameLine.append(name);
       for(const badge of info.badges||[]){
         const target=badge.matches('button,a')?badge:badge.querySelector('button,a');let label=bounded((target||badge).textContent).replace(/\s+/g,' ');if(!label)continue;const ranking=/^#\d+/.test(label);if(ranking)label=label.replace(/^(#\d+)\s*/,'$1 ').replace(/([a-z])([A-Z])/g,'$1 $2');
@@ -327,7 +355,13 @@
       const addAction=(kind,label,node)=>{const button=document.createElement('button');button.type='button';button.className='channel-action';button.dataset.kind=kind;button.title=node?node.getAttribute('aria-label')||node.title||label:`${label} for ${info.title||channel} — open channel controls`;button.setAttribute('aria-label',node?.getAttribute('aria-label')||label);const visual=node?.querySelector('svg');button.append(visual?cloneVisual(visual):icon(kind));if(kind==='follow'){const broken=icon('brokenHeart');broken.classList.add('channel-unfollow-icon');button.append(broken);}if(['notifications','follow','share','download','report'].includes(kind))button.dataset.iconOnly='';else{const text=document.createElement('span');text.textContent=bounded(node?.textContent)||label;button.append(text);}if(node){button.disabled=node.disabled||node.getAttribute('aria-disabled')==='true';for(const attr of ['aria-pressed','aria-expanded','aria-haspopup'])if(node.hasAttribute(attr))button.setAttribute(attr,node.getAttribute(attr));}if(node){syncFollowing(button,node);if(!actionButtons.has(node))actionButtons.set(node,new Set());for(const previous of actionButtons.get(node))if(!previous.isConnected)actionButtons.get(node).delete(previous);actionButtons.get(node).add(button);button._nativeVisual=node.querySelector('svg')?.outerHTML||'';}button.addEventListener('click',()=>{if(node?.isConnected)invoke(node,button);else popup(channel);});(['share','download','report'].includes(kind)?secondary:primary).append(button);};
       if(native){for(const node of native.actions){const kind=classify(node);addAction(kind,{notifications:'Notifications',follow:'Follow',gift:'Gift Subs',subscribe:'Subscribe',share:'Share',report:'Report',download:'Download clip',stream:'Watch livestream',recording:'Watch full video',other:bounded(node.textContent)||'Channel action'}[kind],node);}}
       else for(const [kind,label]of [['notifications','Notifications'],['follow','Follow'],['gift','Gift Subs'],['subscribe','Subscribe'],['share','Share'],['report','Report']])addAction(kind,label,null);
-      if(support)primary.insertBefore(support.makeButton(channel),primary.querySelector('[data-kind=subscribe]'));if(info.viewers||info.recorded){const viewers=document.createElement('span');viewers.className='channel-viewers';viewers.append(icon('viewers'),document.createTextNode(info.recorded?`${info.recordingKind||'Recording'}${info.recordingMeta?' \u00b7 '+info.recordingMeta:''}`:`${info.viewers} watching`));secondary.prepend(viewers);}actions.append(primary,secondary);header.append(actions);
+      if(support)primary.insertBefore(support.makeButton(channel),primary.querySelector('[data-kind=subscribe]'));
+      if(info.recorded||(!isOffline&&info.viewers)){
+        const viewers=document.createElement('span');viewers.className='channel-viewers';
+        viewers.append(icon('viewers'),document.createTextNode(info.recorded?`${info.recordingKind||'Recording'}${info.recordingMeta?' \u00b7 '+info.recordingMeta:''}`:`${info.viewers} watching`));
+        secondary.prepend(viewers);
+      }
+      actions.append(primary,secondary);header.append(actions);
       const regionId=`${onOpenProfile?'channel':'multi'}-profile-${channel}`;
       if(onOpenProfile)for(const button of [avatar,name]){button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-controls',regionId);}
       const toggle=document.createElement('button');toggle.type='button';toggle.className='channel-expand';toggle.dataset.channel=channel;toggle.setAttribute('aria-label',`Channel details for ${channel}`);toggle.title=expanded?'Collapse channel profile':'Expand channel profile';toggle.setAttribute('aria-expanded',String(expanded));toggle.setAttribute('aria-controls',regionId);if(showPool)toggle.append(document.createTextNode(expanded?'Hide details':'Details'));toggle.append(icon('chevron'));toggle.addEventListener('click',onToggle);header.append(toggle);entry.append(header);if(expanded&&!onOpenProfile)entry.append(bio(channel,info,panels,{fullProfile,renderGoals:goalsRow}));return entry;

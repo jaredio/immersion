@@ -40,6 +40,11 @@ try{
   for(const file of ['shared.js','dom.js','page-ready.js','profile.js','channel-library.js','channel-page.js','channel-offline.js','channel-panel.js'])await page.addScriptTag({path:`extension/${file}`});
   await page.evaluate(()=>{
     window.__next_f=[];for(const node of document.querySelectorAll('body *:not(.native-tabs)'))node.__reactFiber$fixture={};
+    const username=document.querySelector('[data-testid="channel-username"]');
+    username.textContent='DormantAfterHours';
+    username.insertAdjacentHTML('afterend','<svg data-ds-icon="VerifiedBadge" viewBox="0 0 20 20"><path d="M2 11l5 5L18 5" fill="none" stroke="currentColor" stroke-width="3"/></svg>');
+    document.querySelector('#native-about h2').textContent=`About ${username.textContent}`;
+    document.querySelector('[data-testid="follow-button"]').setAttribute('aria-pressed','true');
     window.calls=[];window.links=[];window.metadataReady=false;window.resolveMetadata=null;
     document.querySelector('.native-tabs [aria-current]').removeAttribute('aria-current');
     document.querySelector('.native-tabs a[href$="/videos"]').setAttribute('aria-current','page');
@@ -47,7 +52,7 @@ try{
     window.nativeCount=nativeCategory.querySelector('span[title]').getAttribute('title');
     for(const button of document.querySelectorAll('.native-header button'))button.addEventListener('click',()=>calls.push(button.getAttribute('aria-label')));
     for(const link of document.querySelectorAll('[data-testid="category-card-root"] a'))link.addEventListener('click',event=>{event.preventDefault();links.push(link.getAttribute('href'));});
-    const metadata={title:'dormant',live:'offline',followers:'20.5K',bio:'Independent creator.\n\nMusic, late nights, and good company.',socials:[{label:'Instagram',href:'https://www.instagram.com/example'}]};
+    const metadata=window.channelMetadata={title:'dormant',live:'offline',followers:'20.5K',bio:'Independent creator.\n\nMusic, late nights, and good company.',socials:[{label:'Instagram',href:'https://www.instagram.com/example'}]};
     const pending=new Promise(resolve=>resolveMetadata=()=>{metadataReady=true;resolve(metadata);});
     const support={channel:()=>pending,panels:async()=>[{title:'About the channel',description:'New sessions every week. Make yourself at home.'}],makeButton:()=>Object.assign(document.createElement('button'),{className:'kr-support-button',textContent:'Donate'})};
     let scheduled=false;const schedule=()=>{if(!scheduled){scheduled=true;queueMicrotask(()=>{scheduled=false;refreshPage();});}};
@@ -105,6 +110,25 @@ try{
     await page.setViewportSize({width,height:1100});await page.evaluate(()=>refreshPage());
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,`no page overflow at ${width}px`);
     assert.equal(await header.locator('.channel-panel').evaluate(node=>node.scrollWidth<=node.clientWidth+1),true,'the profile fits the available width');
+    const title=await header.locator('.channel-profile-name').evaluate(node=>{
+      const name=node.querySelector('.channel-name'),badge=node.querySelector('svg');
+      const text=name.getBoundingClientRect(),icon=badge.getBoundingClientRect();
+      return {size:parseFloat(getComputedStyle(name).fontSize),badgeSize:icon.height,centerDifference:Math.abs((text.top+text.bottom-icon.top-icon.bottom)/2),fits:name.scrollWidth<=name.clientWidth};
+    });
+    assert.ok(title.size>=20&&title.size<=30&&Math.abs(title.badgeSize/title.size-.85)<.01&&title.centerDifference<1,'the name and verification badge keep their proportions and alignment');
+    if(width>=390)assert.ok(title.fits,`the complete username fits at ${width}px`);
+    assert.equal(await header.locator('.channel-action,.kr-support-button,.channel-expand').evaluateAll(buttons=>{
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
+      const context=canvas.getContext('2d');
+      return buttons.every(button=>{
+        context.clearRect(0,0,1,1);
+        const style=getComputedStyle(button);
+        context.fillStyle=style.backgroundColor;
+        context.fillRect(0,0,1,1);
+        const alpha=context.getImageData(0,0,1,1).data[3];
+        return button.dataset.kind==='subscribe'?alpha===255:alpha>=175&&alpha<=225&&style.backdropFilter.includes('blur');
+      });
+    }),true,'secondary banner buttons use tinted glass and Subscribe remains solid');
     assert.equal(await header.locator('.nav a[aria-current=page]').evaluate(node=>getComputedStyle(node).borderBottomWidth),'2px','the active profile tab uses an underline');
     const card=page.locator('[data-kr-discovery-category]').first();
     assert.equal(await card.locator(':scope>a>[aria-hidden="true"]').isVisible(),false,'stacked cover layers are hidden');
@@ -139,11 +163,26 @@ try{
   await page.evaluate(()=>{document.querySelector('.native-tabs').remove();panel.setEnabled(false);panel.setEnabled(true);refreshPage();});
   await header.locator('.channel-profile-region .profile-bio').waitFor();
   assert.equal(await toggle().getAttribute('aria-expanded'),'true','About still opens on native offline pages without tab navigation');
-  await page.evaluate(()=>{window.savedBanner=document.getElementById('native-banner');savedBanner.remove();const live=document.createElement('span');live.textContent='LIVE';document.querySelector('.native-avatar').append(live);panel.setEnabled(false);panel.setEnabled(true);refreshPage();});
+  await page.evaluate(()=>{
+    document.getElementById('native-banner').remove();
+    Object.assign(channelMetadata,{live:'live',viewers:'519'});
+    const live=document.createElement('span');live.textContent='LIVE';document.querySelector('.native-avatar').append(live);
+    panel.setEnabled(false);panel.setEnabled(true);refreshPage();
+  });
   assert.equal(await header.locator('.channel-profile-region').count(),0,'live channels retain their collapsed default');
   assert.equal(await page.locator('[data-kr-channel-offline],[data-kr-offline-categories],[data-kr-discovery-category]').count(),0,'live transitions restore all native category attributes');
-  await page.evaluate(()=>{document.querySelector('.native-avatar span').remove();document.querySelector('main').prepend(savedBanner);refreshPage();});
+  const viewers=header.locator('.channel-viewers');
+  assert.equal(await viewers.textContent(),'519 watching','the live header can use the API viewer count');
+  await page.evaluate(()=>{
+    const count=document.createElement('div');count.dataset.testid='viewer-count';count.textContent='520 watching';
+    document.querySelector('.native-actions').append(count);refreshPage();
+  });
+  assert.equal(await viewers.textContent(),'520 watching','the current native count takes precedence while live');
+  await page.evaluate(()=>{document.querySelector('.native-avatar span').remove();document.querySelector('main').prepend(retiredBanner);refreshPage();});
   await header.locator('.channel-profile-region').waitFor();assert.equal(await toggle().getAttribute('aria-expanded'),'true');
+  assert.equal(await viewers.count(),0,'the offline profile clears a lingering live count without reloading');
+  await page.evaluate(()=>{document.querySelector('[data-testid="viewer-count"]').remove();refreshPage();});
+  assert.equal(await viewers.count(),0,'cached live metadata cannot restore the count while offline');
   await page.evaluate(()=>{panel.setEnabled(false);channelPage.refresh(false);});
   assert.equal(await page.locator('[data-kr-offline-banner],[data-kr-channel-offline],[data-kr-discovery-category],[data-kr-offline-viewers]').count(),0,'disabling restores every offline marker');
   assert.equal(await page.locator('#native-art').isVisible(),true);assert.equal(await page.locator('#native-about').isVisible(),true);
