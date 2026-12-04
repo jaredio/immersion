@@ -8,10 +8,11 @@
   let pendingControls=null,controlsRetryUntil=0;
   const wired=new WeakSet();
   const nativeControls='.z-controls.bottom-0';
+  const nativeDialog='#clip-creator-dialog,dialog[open],[role="dialog"],[role="alertdialog"]';
   let knownVideos=[];
   const chromeStyle=document.createElement('style');chromeStyle.textContent='.z-controls.bottom-0 input{accent-color:var(--kr-player-accent,#b0ff8c)}.z-controls.bottom-0 [class*=bg-kick-voltGreen]{background-color:var(--kr-player-accent,#b0ff8c)!important}';
   chromeStyle.textContent+=`
-    .z-controls:not(:has([data-kr-unified-row])):not(:is(#clip-creator-dialog,[role="dialog"],[role="alertdialog"],[role="menu"]) .z-controls){visibility:hidden!important}
+    .z-controls:not(:has([data-kr-unified-row])):not(:is(${nativeDialog},[role="menu"]) .z-controls){visibility:hidden!important}
     [data-kr-unified-bar]{position:fixed!important;inset:auto auto 0 0!important}
     html[data-kr-player-scaled] [data-kr-unified-bar]{width:calc(100% * var(--kr-player-scale))!important;max-width:none!important;scale:var(--kr-player-inverse)!important;transform-origin:bottom left!important}
     html[data-kr-player-scaled] [data-radix-popper-content-wrapper]{scale:var(--kr-player-inverse);transform-origin:top left}
@@ -19,7 +20,7 @@
   `;
   function nativeSettings(){const buttons=[...document.querySelectorAll('.z-controls button[aria-haspopup="menu"]')];const button=document.querySelector('.z-controls button[aria-label*="settings" i],.z-controls button[aria-label*="quality" i],.z-controls button:has(svg[data-ds-icon="Settings"]),.z-controls button:has(svg[data-ds-icon="Gear"])')||buttons.at(-1);button?.click();requestAnimationFrame(()=>{const menu=document.getElementById(button?.getAttribute('aria-controls'))||document.querySelector('[role="menu"][data-state="open"]'),wrapper=menu?.closest('[data-radix-popper-content-wrapper]');if(wrapper){wrapper.style.setProperty('position','fixed','important');wrapper.style.setProperty('transform','none','important');wrapper.style.setProperty('left',`${Math.max(8,innerWidth-wrapper.getBoundingClientRect().width-8)}px`,'important');wrapper.style.setProperty('top',`${Math.max(8,innerHeight-wrapper.getBoundingClientRect().height-54)}px`,'important');}});}
   window.addEventListener('pointerenter',()=>{if(session)send('kick-refined:hover',{hovered:true});});window.addEventListener('pointerleave',()=>{if(session)send('kick-refined:hover',{hovered:false});});
-  function isStreamVideo(video){return video.id!=='clip-creator-player'&&!video.closest('#clip-creator-dialog,[role="dialog"],[role="alertdialog"]');}
+  function isStreamVideo(video){return video.id!=='clip-creator-player'&&!video.closest(nativeDialog);}
   function videos(){return knownVideos.filter(video=>video.isConnected!==false&&isStreamVideo(video));}
   function discoverVideos(){knownVideos=[...document.querySelectorAll('video')];return videos();}
   function primary(all=videos()){
@@ -76,7 +77,7 @@
   // Catch that native button too, while the click still has user activation.
   window.addEventListener('click',event=>{
     const button=event.composedPath().find(node=>node?.matches?.('button,[role="button"]'));
-    if(!button||!button.closest('.z-controls,[data-kr-unified-bar],[data-kr-full-player-root]')&&button.dataset.testid!=='video-player-fullscreen'||button.closest('#clip-creator-dialog,[role="dialog"],[role="alertdialog"]'))return;
+    if(!button||!button.closest('.z-controls,[data-kr-unified-bar],[data-kr-full-player-root]')&&button.dataset.testid!=='video-player-fullscreen'||button.closest(nativeDialog))return;
     const label=[button.dataset.krAction,button.dataset.testid,button.getAttribute('aria-label'),button.title,button.querySelector('svg')?.getAttribute('data-ds-icon')].filter(Boolean).join(' ');
     if(!/full.?screen/i.test(label))return;
     event.preventDefault();event.stopImmediatePropagation();void toggleFullscreen().catch(()=>{});
@@ -138,6 +139,7 @@
     event.preventDefault();event.stopImmediatePropagation();send('kick-refined:focus');
   },true);
   window.addEventListener('keydown',event=>{
+    if(event.target?.closest?.(nativeDialog))return;
     if(session&&event.key==='Escape'&&document.documentElement.dataset.krViewportLocked==='true'){event.preventDefault();event.stopImmediatePropagation();send('kick-refined:fullscreen',{exit:true});return;}
     if(session&&!event.defaultPrevented&&!event.repeat&&event.code==='KeyF'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.shiftKey&&!event.composedPath().some(node=>node?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(node?.tagName))){event.preventDefault();event.stopImmediatePropagation();void toggleFullscreen().catch(()=>{});return;}
   },true);

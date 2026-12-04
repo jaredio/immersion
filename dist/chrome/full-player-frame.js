@@ -3,7 +3,9 @@
 (() => {
   const match=window.name.match(/^kick-refined-full:([a-z0-9_]{1,40})$/);
   if(window===window.top||!match||!['kick.com','www.kick.com'].includes(location.hostname)||location.pathname.replace(/\/$/,'').toLowerCase()!==`/${match[1]}`)return;
-  const portal='[role="dialog"],[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[data-radix-portal],[data-floating-ui-portal]';
+  const dialogs='dialog,[role="dialog"],[role="alertdialog"]';
+  const panel=':is(dialog[open],[role="dialog"],[role="alertdialog"]):not(#clip-creator-dialog,#clip-creator-dialog *)';
+  const portal=`${dialogs},[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[data-radix-portal],[data-floating-ui-portal]`;
   const player=':is(#injected-channel-player,#video-player,video)';
   const ignored='script,style,link,meta';
   const style=document.createElement('style');
@@ -16,6 +18,19 @@
     html[data-kr-full-player] [data-kr-full-player-root]{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;aspect-ratio:auto!important;overflow:clip!important;z-index:1!important}
     html[data-kr-full-player] [data-kr-full-video-shell]{width:100%!important;height:100%!important;min-height:0!important;max-height:none!important;aspect-ratio:auto!important}
     html[data-kr-full-player] [data-kr-full-player-root] video{width:100%!important;height:100%!important;object-fit:contain!important}
+    /* The iframe's layout viewport stays fixed as Immersion resizes the player tile. */
+    html[data-kr-full-player] ${panel}{
+      position:fixed!important;inset:50% auto auto 50%!important;margin:0!important;
+      transform:none!important;translate:-50% -50%!important;scale:var(--kr-player-inverse,1)!important;transform-origin:center!important;
+      box-sizing:border-box!important;width:max-content!important;min-width:0!important;
+      max-width:min(26rem,calc(88dvw * var(--kr-player-scale,1)))!important;
+      height:auto!important;min-height:0!important;max-height:calc(82dvh * var(--kr-player-scale,1))!important;
+      overflow:auto!important;overscroll-behavior:contain;border-radius:10px!important;
+    }
+    html[data-kr-full-player] ${panel}::backdrop,
+    html[data-kr-full-player] :is([data-vaul-overlay],[data-dialog-overlay],[class~="fixed"][class~="inset-0"]):has(+ ${panel}){
+      background:#09090b30!important;backdrop-filter:none!important;
+    }
   `;
   let timer=0,current=null,anchor=null,branches=new Map();
   const hidden=new Set(),videoShells=new Set();
@@ -32,7 +47,7 @@
   function syncVideoShells(){
     const next=new Set();
     for(const video of current?.querySelectorAll('video')||[]){
-      if(video.closest('#clip-creator-dialog,[role="dialog"]'))continue;
+      if(video.closest(`#clip-creator-dialog,${dialogs}`))continue;
       for(let node=video.parentElement;node&&node!==current;node=node.parentElement)mark(node,'data-kr-full-video-shell',next);
     }
     reconcile(videoShells,next,'data-kr-full-video-shell');
@@ -52,7 +67,7 @@
     timer=0;
     if(!document.documentElement)return;
     if(!style.isConnected)(document.head||document.documentElement).append(style);
-    const candidate=[...document.querySelectorAll('#injected-channel-player,#video-player,main video')].find(node=>node.closest('main')&&!node.closest('#clip-creator-dialog,[role="dialog"]'));
+    const candidate=[...document.querySelectorAll('#injected-channel-player,#video-player,main video')].find(node=>node.closest('main')&&!node.closest(`#clip-creator-dialog,${dialogs}`));
     if(!candidate)return;
     if(!candidate.dispatchEvent(new Event('kick-refined:surface-ready',{bubbles:true,cancelable:true}))){timer=setTimeout(scan,100);return;}
     const main=candidate.closest('main');let root=candidate;

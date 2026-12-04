@@ -201,6 +201,37 @@ try{
  await beta.waitForFunction(()=>!document.querySelector('video').muted&&Math.abs(document.querySelector('video').volume-.29)<.001);assert.equal(await alpha.locator('video').evaluate(video=>video.muted),true,'focus mutes the previous full player');
  await verifyControlSize(false);
  await verifySeekPreview('.overflow-hidden');
+ await alpha.evaluate(()=>{
+   const portal=document.createElement('div');portal.dataset.radixPortal='';
+   const backdrop=document.createElement('div');backdrop.className='fixed inset-0';backdrop.id='reward-backdrop';backdrop.style.cssText='position:fixed;inset:0;z-index:29;background:#000';
+   const panel=document.createElement('div');panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Claim Your Rewards');
+   panel.style.cssText='position:fixed;inset:0;min-width:460px;min-height:430px;z-index:30;overflow:hidden;background:#222;padding:8px';
+   panel.innerHTML='<button aria-label="Close rewards">Close</button><div style="height:320px">Daily Reward</div><button>Claim reward</button>';
+   panel.firstElementChild.addEventListener('click',()=>portal.remove());
+   panel.lastElementChild.addEventListener('click',()=>{window.rewardClaimed=true;portal.remove();});
+   portal.append(backdrop,panel);document.body.append(portal);
+ });
+ const rewards=alpha.getByRole('dialog',{name:'Claim Your Rewards'});
+ const checkDialogBounds=async dialog=>assert.ok(await dialog.evaluate(node=>{
+   const box=node.getBoundingClientRect(),close=node.querySelector('button').getBoundingClientRect();
+   return box.left>0&&box.top>0&&box.right<innerWidth&&box.bottom<innerHeight&&
+     box.width<=innerWidth*.89&&box.height<=innerHeight*.83&&close.bottom<box.bottom;
+ }),'the panel leaves room around its edges and keeps its close button visible in the side tile');
+ await checkDialogBounds(rewards);
+ assert.equal(await alpha.locator('#reward-backdrop').evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(9, 9, 11, 0.19)','the modal backdrop leaves the video visible');
+ assert.ok(await rewards.evaluate(node=>node.scrollHeight>node.clientHeight&&getComputedStyle(node).overflowY==='auto'),'tall reward content scrolls within its panel');
+ await rewards.getByRole('button',{name:'Claim reward',exact:true}).click();
+ assert.equal(await alpha.evaluate(()=>rewardClaimed),true,'the claim action stays reachable after scrolling');
+ await alpha.evaluate(()=>{
+   const panel=document.createElement('dialog');panel.setAttribute('aria-label','Season event');
+   panel.style.cssText='min-width:460px;min-height:430px;background:#222;color:white';
+   panel.innerHTML='<form method="dialog"><button>Close event</button><div style="height:320px">Season event details</div></form>';
+   document.body.append(panel);panel.showModal();
+ });
+ const eventPanel=alpha.getByRole('dialog',{name:'Season event'});
+ await checkDialogBounds(eventPanel);
+ await eventPanel.getByRole('button',{name:'Close event'}).click();
+ await eventPanel.waitFor({state:'hidden'});
  await seekbar.locator('.overflow-hidden').evaluate(node=>{node.hidden=true;node.nextElementSibling.hidden=false;});
  await verifySeekPreview('.object-none');
  assert.equal(await seekbar.locator('.object-none').evaluate(node=>getComputedStyle(node).objectPosition),'-180px -101px','shrinking a sprite preview preserves its native crop');

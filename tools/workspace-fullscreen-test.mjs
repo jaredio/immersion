@@ -65,6 +65,18 @@ try{
    assert.equal(await child.evaluate(()=>nativeFullscreenCalls),0,'secondary fullscreen never forwards to the replaceable native player container');
    assert.equal(await child.evaluate(()=>document.querySelector('video')===originalVideo),true,'entering fullscreen keeps the video element');
    assert.equal(await child.locator('video').evaluate(node=>node.getBoundingClientRect().width>0),true);
+   if(mode==='full'&&layout==='focus'&&cycle===0){
+    await child.evaluate(()=>{
+     const panel=document.createElement('div');panel.setAttribute('role','alertdialog');panel.setAttribute('aria-label','Event details');
+     panel.style.cssText='z-index:30;background:#222;color:white;padding:12px';panel.innerHTML='<button>Dismiss event</button>';
+     panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();panel.remove();}});
+     document.body.append(panel);
+    });
+    const eventPanel=child.getByRole('alertdialog',{name:'Event details'});
+    await eventPanel.getByRole('button',{name:'Dismiss event'}).press('Escape');
+    await eventPanel.waitFor({state:'detached'});
+    assert.equal(await page.evaluate(()=>!!document.fullscreenElement),true,'Escape dismisses the event before leaving fullscreen');
+   }
    if(cycle%3===1)await page.evaluate(()=>document.exitFullscreen());else if(cycle%3===2)await page.keyboard.press('Escape');else await fullscreen.click();
    await page.waitForFunction(()=>!document.fullscreenElement);await page.waitForFunction(()=>!document.getElementById('kr-multi-root')?.shadowRoot.querySelector('.multi-tile[data-channel="secondary"]').hasAttribute('data-kr-viewport-locked'));
    assert.equal(await pane.locator('iframe').evaluate(node=>node===originalStreamFrame),true,'exiting fullscreen never replaces the iframe');

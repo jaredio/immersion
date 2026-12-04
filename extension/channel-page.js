@@ -272,9 +272,9 @@
       }
       reconcile();
       if(!library)return;
-      renderLibrary({slug,tab,more,watchPage,mount,managed,directTab,rows});
+      renderLibrary({slug,tab,more,watchPage,mount,managed,directTab,rows,offline:!!(offline&&mount)});
     }
-    function renderLibrary({slug,tab,more,watchPage,mount,managed,directTab,rows}){
+    function renderLibrary({slug,tab,more,watchPage,mount,managed,directTab,rows,offline=false}){
       const previewStatus={};
       if(tab==='home')for(const type of ['vod','clip']){
         if(rows.some(row=>row.type===type))continue;
@@ -304,7 +304,7 @@
           }
         }
       }
-      library.update({slug,tab,more:loadMore,watchPage,previewStatus,catalogStatus,clipArchive,clipAutoMore,clipBatchSizes,clipBatchSize,integrated:managed,inlineSchedule:managed&&directTab!=='schedule',newTab:!!remoteSlug},items);
+      library.update({slug,tab,more:loadMore,watchPage,previewStatus,catalogStatus,clipArchive,clipAutoMore,clipBatchSizes,clipBatchSize,integrated:managed,offline,inlineSchedule:managed&&directTab!=='schedule',newTab:!!remoteSlug},items);
     }
     return {refresh,selectTab:navigate,destroy:clear,get host(){return library?.host;}};
   }

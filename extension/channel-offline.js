@@ -1,6 +1,10 @@
 /* Reversible styling for offline profiles and their native category links. */
 (() => {
   const categorySelector='[data-testid="category-card-root"]';
+  const channelArt='img[src*="/banner_image/"]';
+  const defaultArt='img[src*="/default-channel-banners/"]';
+  const offlineArt='img[src*="/offline_banner/"]';
+  const bannerArt=`${channelArt},${defaultArt},${offlineArt}`;
   const text=node=>node?.textContent.replace(/\s+/g,' ').trim().toLowerCase()||'';
   function banners(main,slug,title,header,confirmedOffline){
     const found=new Set();
@@ -10,11 +14,11 @@
       const copy=label.parentElement;
       for(let node=copy?.parentElement;node&&node!==main&&!node.contains(header);node=node.parentElement){
         if(node.querySelector(`${categorySelector},#channel-chatroom`))break;
-        if(node.querySelector('img[src*="/default-channel-banners/"]')||node.matches('[data-testid*="offline-banner"]')){found.add(node);break;}
+        if(node.querySelector(bannerArt)||node.matches('[data-testid*="offline-banner"]')){found.add(node);break;}
       }
     }
     // Kick's compact mobile banner has no status text, only a decorative strip.
-    if(confirmedOffline||found.size)for(const image of main.querySelectorAll('img[src*="/default-channel-banners/"]')){
+    if(confirmedOffline||found.size)for(const image of main.querySelectorAll(bannerArt)){
       if([...found].some(node=>node.contains(image)))continue;
       for(let node=image.parentElement;node&&node!==main&&!node.contains(header);node=node.parentElement){
         if(node.querySelector(`${categorySelector},#channel-chatroom`))break;
@@ -24,8 +28,20 @@
     }
     return found;
   }
+  function bannerSource(found){
+    // The visible channel strip and the offline player placeholder are separate images.
+    for(const selector of [channelArt,defaultArt,offlineArt,'img[src],img[srcset]']){
+      for(const banner of found){
+        const image=banner.querySelector(selector);
+        const url=image?.currentSrc||image?.src;
+        if(url)return url;
+      }
+    }
+    return '';
+  }
   function create(){
     const saved=new Map();
+    let bannerImage='';
     function restore(node,name,value){if(value===null)node.removeAttribute(name);else node.setAttribute(name,value);}
     function reconcile(wanted){
       for(const [node,attributes]of saved){
@@ -37,11 +53,12 @@
         for(const [name,value]of attributes){if(!saved.get(node).has(name))saved.get(node).set(name,node.getAttribute(name));if(node.getAttribute(name)!==value)node.setAttribute(name,value);}
       }
     }
-    function clear(){reconcile(new Map());}
+    function clear(){bannerImage='';reconcile(new Map());}
     function refresh({main,slug,title=slug,header,live,nativeLive}={}){
       if(!main||!slug||nativeLive==='live'){clear();return false;}
       const found=banners(main,slug,title,header,live==='offline');
       if(!found.size&&live!=='offline'){clear();return false;}
+      bannerImage=bannerSource(found);
       globalThis.KickRefinedDiscovery?.loadStyle();
       const wanted=new Map();
       const mark=(node,name,value='')=>{if(!node)return;if(!wanted.has(node))wanted.set(node,new Map());wanted.get(node).set(name,value);};
@@ -61,7 +78,7 @@
       }
       reconcile(wanted);return true;
     }
-    return {refresh,clear,destroy:clear};
+    return {refresh,clear,destroy:clear,get bannerImage(){return bannerImage;}};
   }
   globalThis.KickRefinedOffline=Object.freeze({create});
 })();

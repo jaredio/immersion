@@ -838,6 +838,7 @@
     if(!KickRefinedDOM.isReady(main)||title&&!KickRefinedDOM.isReady(title)){
       setTimeout(idleInit,100);return;
     }
+    if(document.documentElement.dataset.krChannelPending==='true'){void init();return;}
     if ('requestIdleCallback' in window) requestIdleCallback(init,{timeout:1000});
     else setTimeout(init,0);
   }

@@ -283,7 +283,15 @@ html[data-kr-enabled="true"] #user-identity [class*="bg-surface-fg-decorative"] 
 }
 
 /* Owned channel browser replaces native collection presentation reversibly. */
+html[data-kr-enabled="true"][data-kr-channel-pending="true"] main:has(
+  #channel-content, #channel-username, [data-testid="channel-username"], [data-testid="livestream-title"],
+  [class~="group/frame"] img:is([src*="/banner_image/"], [src*="/default-channel-banners/"], [src*="/offline_banner/"])
+):is(
+  :not(:has(#kr-channel-root[data-styles-ready]:not([hidden]))),
+  :has([data-testid="channel-about-tab"]:not([data-kr-library-source] *))
+) { opacity:0!important;visibility:hidden!important; }
 html[data-kr-enabled="true"] [data-kr-offline-banner] { display:none!important; }
+html[data-kr-enabled="true"] #channel-content[class*="channel-desktop-reduced-banner"]:has(> #kr-channel-root[data-offline-profile]) { margin-block-start:0!important; }
 html[data-kr-enabled="true"] [data-kr-library-source] { display:none!important; }
 html[data-kr-enabled="true"] [data-kr-library-shell] { display:contents!important; }
 html[data-kr-enabled="true"] [data-kr-channel-about] { padding:22px!important;border:1px solid #ffffff0d;border-radius:14px;background:#121217;color:#b9b9c8;line-height:1.75; }

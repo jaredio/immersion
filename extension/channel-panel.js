@@ -80,6 +80,62 @@
       .channel-panel .multi-expanded-profile>.channel-goals{grid-template-columns:minmax(0,1fr);margin:0}
     }
     @container channel-card (max-width:680px){.channel-panel .multi-channel-card{flex-wrap:wrap;gap:12px;padding:14px 16px 28px!important}.channel-panel .channel-identity{flex-basis:100%}.channel-panel .channel-actions{max-width:100%;flex-basis:100%;align-items:flex-start;padding:0}.channel-panel .channel-primary-actions,.channel-panel .channel-secondary-actions{justify-content:flex-start}.channel-panel .channel-avatar{width:52px;height:52px;flex-basis:52px}.channel-panel .channel-title{font-size:16px}.channel-panel .channel-identity{gap:15px}.channel-panel .multi-expanded-profile{padding:18px}}
+    :host([data-offline-profile]) .channel-panel {
+      --profile-inset: clamp(16px,4cqi,40px);
+      border:0;
+      border-radius:0;
+      background:none;
+      overflow:visible;
+    }
+    :host([data-offline-profile]) .multi-channel-card {
+      isolation:isolate;
+      align-items:center;
+      min-height:clamp(148px,18cqi,208px)!important;
+      padding:34px var(--profile-inset)!important;
+      gap:14px;
+    }
+    :host([data-offline-profile]) .multi-channel-card:has(.channel-cover img:not([hidden])) {
+      align-items:flex-end;
+      min-height:clamp(172px,21cqi,248px)!important;
+      padding-block-end:28px!important;
+    }
+    .channel-cover {
+      position:absolute;
+      inset:0;
+      z-index:-1;
+      overflow:hidden;
+      pointer-events:none;
+      border-radius:8px 8px 0 0;
+      background:radial-gradient(ellipse at 85% 0%,color-mix(in srgb,var(--accent) 14%,#17171d),#111115 70%);
+    }
+    .channel-cover img {display:block;width:100%;height:100%;object-fit:cover;object-position:center}
+    .channel-cover img[hidden] {display:none}
+    .channel-cover:has(img:not([hidden]))::after {content:'';position:absolute;inset:0;background:linear-gradient(0deg,#101014 0%,#101014db 20%,#1010146b 62%,#10101421 100%)}
+    :host([data-offline-profile]) .channel-avatar {width:72px;height:72px;flex-basis:72px;box-shadow:0 0 0 4px #101014a6}
+    :host([data-offline-profile]) .channel-name {font-size:clamp(23px,3.6cqi,38px);font-weight:650;line-height:1.12;overflow-wrap:anywhere}
+    .channel-profile-name {display:flex;min-width:0;margin:0;font:inherit}
+    .channel-profile-meta {display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;color:#b9b9c8;font-size:12px;line-height:1.5}
+    .channel-offline-state {display:inline-flex;align-items:center;gap:6px}
+    .channel-offline-state::before {content:'';width:6px;height:6px;border-radius:50%;background:#9191a4}
+    .channel-profile-meta > :not(:first-child) {padding-inline-start:12px;border-inline-start:1px solid #ffffff26}
+    :host([data-offline-profile]) .channel-category:hover {color:var(--accent)}
+    :host([data-offline-profile]) .channel-actions {padding:0}
+    :host([data-offline-profile]) .channel-secondary-actions:empty {display:none}
+    :host([data-offline-profile]) .channel-expand {position:static;transform:none;width:32px;height:38px;flex:none;padding:0;background:#11111570}
+    :host([data-offline-profile]) .channel-profile-region {padding:0 var(--profile-inset);border-top:0}
+    :host([data-offline-profile]) .channel-profile-region > .multi-expanded-profile {padding-top:24px}
+    :host([data-offline-profile]) .channel-profile-region .profile-followers {display:none}
+    :host([data-offline-profile]) .channel-profile-region .profile-panel {padding:12px 0 0;border:0;border-top:1px solid #ffffff12;border-radius:0;background:none}
+    @container channel-card (max-width:680px) {
+      :host([data-offline-profile]) .multi-channel-card {align-items:flex-start;padding-block:24px!important}
+      :host([data-offline-profile]) .multi-channel-card:has(.channel-cover img:not([hidden])) {align-items:flex-start;padding-block:24px!important}
+      .channel-cover:has(img:not([hidden]))::after {background:linear-gradient(0deg,#101014 0%,#101014a6 65%,#101014a6 100%)}
+      :host([data-offline-profile]) .channel-identity {padding-inline-end:40px}
+      :host([data-offline-profile]) .channel-avatar {width:52px;height:52px;flex-basis:52px}
+      :host([data-offline-profile]) .channel-profile-meta > :not(:first-child) {padding-inline-start:0;border:0}
+      :host([data-offline-profile]) .channel-primary-actions :is(.channel-action:not([data-icon-only]),.kr-support-button) {min-width:0;padding-inline:10px}
+      :host([data-offline-profile]) .channel-expand {position:absolute;inset:24px var(--profile-inset) auto auto}
+    }
     @media(prefers-reduced-motion:reduce){.channel-panel .channel-expand svg{transition:none}}
   `;
   const bounded=value=>typeof value==='string'?value.trim().slice(0,600):'';
@@ -209,7 +265,19 @@
       const live=avatar?(avatar.closest('button')?.textContent?.includes('LIVE')?'live':'offline'):details?.live||'unknown';
       const viewers=header.querySelector('[data-testid="viewer-count"]')?.textContent?.match(/[\d][\d,.\s]*[kKmM]?/)?.[0]?.trim();
       const title=bounded(username?.textContent)||details?.title||slug;let followers=header.textContent.match(/\d[\d.,]*\s?[kKmM]?\s+followers/i)?.[0]||'';
-      for(const heading of document.querySelectorAll('main section :is(h2,h3,div[class*="font-bold"])'))if(!heading.closest('[data-kr-library-source]')&&heading.textContent.trim()===`About ${title}`){const section=heading.closest('section');if(section&&!section.contains(header)){if(location.pathname.replace(/\/$/,'').endsWith('/about')){if(marked.has(section)){section.removeAttribute('data-kr-channel-source');marked.delete(section);}}else{if(!section.hasAttribute('data-kr-channel-source'))section.setAttribute('data-kr-channel-source','');marked.add(section);followers=section.textContent.match(/\d[\d.,]*\s?[kKmM]?\s+Followers/i)?.[0]||'';}}}
+      for(const heading of document.querySelectorAll('main section :is(h2,h3,div[class*="font-bold"])')){
+        if(heading.textContent.trim()!==`About ${title}`)continue;
+        const section=heading.closest('section');
+        if(!section||section.contains(header))continue;
+        followers||=section.textContent.match(/\d[\d.,]*\s?[kKmM]?\s+followers/i)?.[0]||'';
+        if(heading.closest('[data-kr-library-source]'))continue;
+        if(location.pathname.replace(/\/$/,'').endsWith('/about')){
+          if(marked.has(section)){section.removeAttribute('data-kr-channel-source');marked.delete(section);}
+        }else{
+          if(!section.hasAttribute('data-kr-channel-source'))section.setAttribute('data-kr-channel-source','');
+          marked.add(section);
+        }
+      }
       const clip=!!globalThis.KickRefinedChannelPage?.clipSlug(),recorded=clip||!!globalThis.KickRefinedChannelPage?.watchSlug();const recordingMeta=recorded?[...header.querySelectorAll('span')].filter(node=>!node.children.length&&(/^[\d,.]+\s?[kmb]?$/i.test(node.textContent.trim())&&node.hasAttribute('title')||/\bago\b|yesterday|today/i.test(node.textContent))).map(node=>/^[\d,.]+\s?[kmb]?$/i.test(node.textContent.trim())?node.textContent.trim()+' views':node.textContent.trim()).filter((value,index,all)=>all.indexOf(value)===index).join(' \u00b7 '):'';
       return {recorded,recordingKind:clip?'Clip':'Recording',recordingMeta,title,followers:followers||details?.followers||'',goals:recorded?[]:readGoals(header),streamTitle:bounded(streamTitle?.getAttribute('title')||streamTitle?.textContent)||details?.streamTitle||'',image:avatar?.currentSrc||avatar?.src||details?.image||'',live:recorded?'recorded':live,viewers:recorded?'':viewers||details?.viewers||'',category:bounded(categoryLink?.textContent)||details?.category||'',categoryHref:categoryLink?.href||'',tags:categoryRow?[...categoryRow.querySelectorAll('button[aria-disabled="true"]')].map(node=>bounded(node.textContent)).filter(Boolean):[],badges:nameLine?[...nameLine.children].filter(node=>node!==nameButton&&!node.contains(streamTitle)&&!node.contains(categoryLink)&&!node.matches('[data-testid=livestream-title]')):[],verified:nameButton?.querySelector('[data-ds-icon="VerifiedBadge"]')||null,nameButton,avatarButton:avatar?.closest('button'),actions};
     }
@@ -217,10 +285,16 @@
       const native=channel===slug?nativeData:null;
       return {title:native?.title||meta.title||channel,image:native?.image||meta.image||'',streamTitle:native?.streamTitle||meta.streamTitle||'',verified:native?.verified||meta.verified};
     }
-    function card(channel,meta,{expanded=false,onToggle,onOpenProfile,panels,fullProfile=false,showPool=false}={}){
+    function card(channel,meta,{expanded=false,onToggle,onOpenProfile,panels,fullProfile=false,showPool=false,offlineProfile=false,bannerImage=''}={}){
       const native=channel===slug?nativeData:null,info={...meta,...native};for(const key of ['streamTitle','image','category','viewers','verified','followers'])if(!info[key])info[key]=meta[key];if(info.live==='unknown')info.live=meta.live;
       const entry=document.createElement('div');entry.className='multi-channel-entry channel-panel';entry.dataset.live=info.live||'unknown';entry.style.containerType='inline-size';entry.style.containerName='channel-card';
       const header=document.createElement('div');header.className='multi-channel-card';header.dataset.channel=channel;
+      if(offlineProfile){
+        const cover=document.createElement('div');cover.className='channel-cover';cover.setAttribute('aria-hidden','true');
+        const image=KickRefinedProfile.image(bannerImage);
+        if(image){image.loading='eager';cover.append(image);}
+        header.append(cover);
+      }
       const identity=document.createElement('div');identity.className='channel-identity';const avatar=document.createElement(onOpenProfile||native?.avatarButton?'button':'div');avatar.className='channel-avatar';if(onOpenProfile||native?.avatarButton){avatar.type='button';avatar.setAttribute('aria-label',`${info.title||channel} profile`);avatar.addEventListener('click',()=>onOpenProfile?onOpenProfile():native.avatarButton.isConnected&&invoke(native.avatarButton,avatar));}if(info.image){const image=KickRefinedProfile.image(info.image,'');if(image)avatar.append(image);}else avatar.textContent=(info.title||channel).slice(0,1).toUpperCase();if(info.live==='live'){const live=document.createElement('span');live.className='channel-live';live.textContent='LIVE';avatar.append(live);}identity.append(avatar);
       const words=document.createElement('div');words.className='channel-words';const nameLine=document.createElement('div');nameLine.className='channel-name-line';
       const clickableName=onOpenProfile||native?.nameButton;
@@ -228,18 +302,27 @@
       if(clickableName){name.type='button';name.addEventListener('click',()=>onOpenProfile?onOpenProfile():native.nameButton.isConnected&&invoke(native.nameButton,name));}
       const label=document.createElement('strong');label.className='channel-name';label.textContent=info.title||channel;name.append(label);
       if(info.verified)name.append(verificationBadge(info.verified instanceof Element?info.verified:verifiedVisual));
-      nameLine.append(name);
+      if(offlineProfile){const heading=document.createElement('h1');heading.className='channel-profile-name';heading.append(name);nameLine.append(heading);}
+      else nameLine.append(name);
       for(const badge of info.badges||[]){
         const target=badge.matches('button,a')?badge:badge.querySelector('button,a');let label=bounded((target||badge).textContent).replace(/\s+/g,' ');if(!label)continue;const ranking=/^#\d+/.test(label);if(ranking)label=label.replace(/^(#\d+)\s*/,'$1 ').replace(/([a-z])([A-Z])/g,'$1 $2');
         const wrapper=document.createElement(target?'button':'span');wrapper.className='channel-badge';wrapper.title=label;wrapper.setAttribute('aria-label',label);if(target){wrapper.type='button';wrapper.disabled=target.disabled||target.getAttribute('aria-disabled')==='true';wrapper.addEventListener('click',()=>target.isConnected&&invoke(target,wrapper));}
         const visual=badge.querySelector('svg');if(ranking){const glyph=icon('stats');glyph.setAttribute('fill','currentColor');glyph.setAttribute('stroke','none');wrapper.append(glyph);}else if(visual){const glyph=cloneVisual(visual);if(!glyph.hasAttribute('fill'))glyph.setAttribute('fill','currentColor');wrapper.append(glyph);}const text=document.createElement('span');text.textContent=label;wrapper.append(text);nameLine.append(wrapper);
       }words.append(nameLine);
-      const title=document.createElement('span');title.className='channel-title';const titleText=(info.streamTitle||(info.live==='offline'?'Offline':'Stream title unavailable')).replace(/\s+/g,' ');let cursor=0;
+      const title=document.createElement('span');title.className='channel-title';const isOffline=offlineProfile||info.live==='offline';const titleText=(info.streamTitle||(isOffline?'Offline':'Stream title unavailable')).replace(/\s+/g,' ');let cursor=0;
       for(const match of titleText.matchAll(/(^|[^\p{L}\p{N}_@/])@([a-zA-Z0-9_]+(?:-[a-zA-Z0-9_]+)*)/gu)){
         const start=match.index+match[1].length;title.append(document.createTextNode(titleText.slice(cursor,start)));const link=document.createElement('a');link.href=`https://kick.com/${match[2].toLowerCase()}`;link.textContent=`@${match[2]}`;title.append(link);cursor=start+link.textContent.length;
       }
-      title.append(document.createTextNode(titleText.slice(cursor)));title.title=titleText;title.hidden=info.live==='offline'&&/^offline$/i.test(titleText);words.append(title);
-      const tags=document.createElement('div');tags.className='channel-tags';if(info.category){const category=document.createElement(info.categoryHref?'a':'span');category.className='channel-category';category.textContent=info.category;if(info.categoryHref)category.href=info.categoryHref;tags.append(category);}const tagValues=info.tags?.length?info.tags:[info.language,info.mature?'18+':''].filter(Boolean);for(const value of tagValues){const tag=document.createElement('span');tag.className='channel-tag';tag.textContent=value;tags.append(tag);}words.append(tags);identity.append(words);header.append(identity);
+      title.append(document.createTextNode(titleText.slice(cursor)));title.title=titleText;title.hidden=isOffline&&/^offline$/i.test(titleText);words.append(title);
+      const tags=document.createElement('div');tags.className=offlineProfile?'channel-profile-meta':'channel-tags';
+      if(offlineProfile){
+        const status=document.createElement('span');status.className='channel-offline-state';status.textContent='Offline';tags.append(status);
+        const count=String(info.followers??'').replace(/\s+followers?\s*$/i,'').trim();
+        if(count){const followers=document.createElement('span');followers.className='channel-profile-followers';followers.textContent=`${count} followers`;tags.append(followers);}
+      }
+      if(info.category){const category=document.createElement(info.categoryHref?'a':'span');category.className='channel-category';category.textContent=info.category;if(info.categoryHref)category.href=info.categoryHref;tags.append(category);}
+      if(!offlineProfile){const tagValues=info.tags?.length?info.tags:[info.language,info.mature?'18+':''].filter(Boolean);for(const value of tagValues){const tag=document.createElement('span');tag.className='channel-tag';tag.textContent=value;tags.append(tag);}}
+      words.append(tags);identity.append(words);header.append(identity);
       const actions=document.createElement('div');actions.className='channel-actions';const primary=document.createElement('div');primary.className='channel-primary-actions';const secondary=document.createElement('div');secondary.className='channel-secondary-actions';
       const addAction=(kind,label,node)=>{const button=document.createElement('button');button.type='button';button.className='channel-action';button.dataset.kind=kind;button.title=node?node.getAttribute('aria-label')||node.title||label:`${label} for ${info.title||channel} — open channel controls`;button.setAttribute('aria-label',node?.getAttribute('aria-label')||label);const visual=node?.querySelector('svg');button.append(visual?cloneVisual(visual):icon(kind));if(kind==='follow'){const broken=icon('brokenHeart');broken.classList.add('channel-unfollow-icon');button.append(broken);}if(['notifications','follow','share','download','report'].includes(kind))button.dataset.iconOnly='';else{const text=document.createElement('span');text.textContent=bounded(node?.textContent)||label;button.append(text);}if(node){button.disabled=node.disabled||node.getAttribute('aria-disabled')==='true';for(const attr of ['aria-pressed','aria-expanded','aria-haspopup'])if(node.hasAttribute(attr))button.setAttribute(attr,node.getAttribute(attr));}if(node){syncFollowing(button,node);if(!actionButtons.has(node))actionButtons.set(node,new Set());for(const previous of actionButtons.get(node))if(!previous.isConnected)actionButtons.get(node).delete(previous);actionButtons.get(node).add(button);button._nativeVisual=node.querySelector('svg')?.outerHTML||'';}button.addEventListener('click',()=>{if(node?.isConnected)invoke(node,button);else popup(channel);});(['share','download','report'].includes(kind)?secondary:primary).append(button);};
       if(native){for(const node of native.actions){const kind=classify(node);addAction(kind,{notifications:'Notifications',follow:'Follow',gift:'Gift Subs',subscribe:'Subscribe',share:'Share',report:'Report',download:'Download clip',stream:'Watch livestream',recording:'Watch full video',other:bounded(node.textContent)||'Channel action'}[kind],node);}}
@@ -262,7 +345,9 @@
       const focusedControl=['channel-expand','channel-name-button','channel-avatar'].find(name=>focused?.classList.contains(name));
       const managed=integratedProfile&&!!KickRefinedChannelPage.routeSlug();
       const toggleProfile=()=>setExpanded(!expanded);
-      const next=card(slug,details||{},{expanded,onToggle:toggleProfile,onOpenProfile:managed?toggleProfile:null,panels:host._panels});
+      const offlineProfile=managed&&wasOffline;
+      host.toggleAttribute('data-offline-profile',offlineProfile);
+      const next=card(slug,details||{},{expanded,onToggle:toggleProfile,onOpenProfile:managed?toggleProfile:null,panels:host._panels,offlineProfile,bannerImage:offline?.bannerImage});
       let entry=shadow.querySelector('.channel-panel');
       host.style.containerType='inline-size';
       if(!entry){entry=next;shadow.append(entry);}
@@ -343,7 +428,7 @@
       if(!offlineRoute)offline?.clear();
       if(expansionChoice===null&&!tab){if(offlinePage)expanded=true;else if(wasOffline)expanded=false;}
       wasOffline=offlinePage;
-      const nextSignature=JSON.stringify([expanded,data.title,data.streamTitle,data.image,data.live,data.viewers,data.recorded,data.recordingKind,data.recordingMeta,data.followers,data.category,data.tags,data.badges.map(n=>n.outerHTML),data.verified?.outerHTML,data.goals.map(({title,current,target,time,count,image})=>[title,current,target,time,count,image]),data.actions.map(n=>classify(n))]);
+      const nextSignature=JSON.stringify([expanded,offlinePage,offline?.bannerImage,data.title,data.streamTitle,data.image,data.live,data.viewers,data.recorded,data.recordingKind,data.recordingMeta,data.followers,data.category,data.tags,data.badges.map(n=>n.outerHTML),data.verified?.outerHTML,data.goals.map(({title,current,target,time,count,image})=>[title,current,target,time,count,image]),data.actions.map(n=>classify(n))]);
       if(signature===nextSignature&&nativeData?.actions.every((node,index)=>node===data.actions[index])&&nativeData?.goals.every((goal,index)=>goal.node===data.goals[index]?.node&&goal.button===data.goals[index]?.button))return false;signature=nextSignature;nativeData=data;if(data.verified)verifiedVisual=cloneVisual(data.verified);version++;renderNative();return true;
     }
     return {card,identity,refresh,getProfileMount,get profileSelection(){return expanded?{slug,tab:profileView||'about'}:null;},get version(){return version;},setEnabled(value){enabled=value;if(!enabled){unmount();expanded=false;expansionChoice=null;wasOffline=false;profileLocation='';profileView=null;}else refresh();},destroy(){destroyed=true;unmount();sourceStyle.remove();}};
