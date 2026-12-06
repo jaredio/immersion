@@ -216,6 +216,8 @@
         "multi-chat.js",
         "multi-stream-player.js",
         "multi-stream-tile.js",
+        "recorded-timeline.js",
+        "recorded-player.js",
         "multi-clip-tile.js",
         "multi-directory.js",
         "multiview.js",

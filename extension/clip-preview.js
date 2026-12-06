@@ -62,12 +62,13 @@
         dialog.setAttribute('data-replay','');chat.setAttribute('aria-expanded','true');session.replay=KickRefinedClipReplay.create({container:body,video,data:session.data,signal,onClose:closeReplay});
       },{signal});
       dismiss.addEventListener('click',()=>close(),{signal});
-      dialog.addEventListener('cancel',event=>{event.preventDefault();close();},{signal});
+      function escape(event){event.preventDefault();if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});else close();}
+      dialog.addEventListener('cancel',escape,{signal});
       dialog.addEventListener('close',()=>{if(valid())close();},{signal});
       let outside=false;const isOutside=event=>{const rect=dialog.getBoundingClientRect();return event.target===dialog&&(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom);};
       dialog.addEventListener('pointerdown',event=>outside=isOutside(event),{signal});
       dialog.addEventListener('click',event=>{if(outside&&isOutside(event))close();outside=false;},{signal});
-      for(const type of ['keydown','kick-refined-keydown'])shadow.addEventListener(type,event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();close();}},{signal});
+      for(const type of ['keydown','kick-refined-keydown'])shadow.addEventListener(type,event=>{event.stopPropagation();if(event.key==='Escape')escape(event);},{signal});
       window.addEventListener('popstate',()=>close({resume:false,focus:false}),{signal});
       window.addEventListener('pagehide',()=>close({resume:false,focus:false}),{signal});
       try{

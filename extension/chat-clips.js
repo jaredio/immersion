@@ -70,8 +70,45 @@
     },vod);
   }
   let hlsModule;
+  function getHlsLibrary(){
+    return hlsModule??=import(KickRefined.api.runtime.getURL('vendor/hls.light.mjs')).catch(error=>{hlsModule=null;throw error;});
+  }
+  function createHls(Hls,options){
+    // Firefox's imported-module XHR cannot attach an Origin. Fetch from the
+    // content script instead; preserve HLS byte ranges and abort on teardown.
+    class MediaLoader extends Hls.DefaultConfig.loader {
+      load(context,config,callbacks){
+        this.context=context;this.callbacks=callbacks;this.controller=new AbortController();this.stats.loading.start=performance.now();
+        const headers={...context.headers};if(context.rangeEnd)headers.Range=`bytes=${context.rangeStart||0}-${context.rangeEnd-1}`;
+        this.requestTimeout=setTimeout(()=>{this.stats.aborted=true;this.controller.abort();callbacks.onTimeout(this.stats,context,this.response);},config.loadPolicy?.maxLoadTimeMs||config.timeout||20000);
+        fetch(context.url,{headers,credentials:'omit',referrerPolicy:'no-referrer',signal:this.controller.signal}).then(async response=>{
+          this.response=response;if(!response.ok)throw Error(`HTTP ${response.status}`);this.stats.loading.first=performance.now();
+          const data=context.responseType==='arraybuffer'?await response.arrayBuffer():await response.text();if(this.stats.aborted)return;
+          clearTimeout(this.requestTimeout);this.stats.loading.end=performance.now();this.stats.loaded=this.stats.total=typeof data==='string'?data.length:data.byteLength;
+          this.stats.bwEstimate=this.stats.total*8000/Math.max(1,this.stats.loading.end-this.stats.loading.first);
+          callbacks.onProgress?.(this.stats,context,data,response);
+          callbacks.onSuccess({url:response.url,data,code:response.status},this.stats,context,response);
+        }).catch(error=>{clearTimeout(this.requestTimeout);if(!this.stats.aborted)callbacks.onError({code:this.response?.status||0,text:error.message},context,this.response,this.stats);});
+      }
+      abort(){if(this.stats.aborted)return;this.stats.aborted=true;clearTimeout(this.requestTimeout);this.controller?.abort();this.callbacks?.onAbort?.(this.stats,this.context,this.response);}
+      destroy(){this.callbacks=null;if(!this.stats.loading.end)this.abort();this.context=this.response=null;}
+      getResponseHeader(name){return this.response?.headers.get(name)||null;}
+      getCacheAge(){return Number(this.getResponseHeader('age'))||0;}
+    }
+    return new Hls({loader:MediaLoader,enableWorker:false,...options});
+  }
+  async function openSampler(video,source,time,signal){
+    if(/\.mp4(?:\?|$)/i.test(source)){video.src=source;return null;}
+    const {default:Hls}=await getHlsLibrary();signal.throwIfAborted();
+    if(!Hls.isSupported()){video.src=source;return null;}
+    const hls=createHls(Hls,{startPosition:time,startLevel:0,maxBufferLength:3,maxMaxBufferLength:6,backBufferLength:4});
+    signal.addEventListener('abort',()=>hls.destroy(),{once:true});
+    hls.on(Hls.Events.MANIFEST_PARSED,()=>{hls.loadLevel=0;});
+    hls.on(Hls.Events.ERROR,(_event,data)=>{if(data.fatal)hls.stopLoad();});
+    hls.loadSource(source);hls.attachMedia(video);
+    return hls;
+  }
   function create({enabled=true,onWorkspace=null,onWorkspaceDrag=null,observeChat=true}={}) {
-    const {api}=KickRefined;
     let list=null,timer=0,active=null,floating=null,disposed=false,visibility=null;
     const records=new Set(),dirty=new Set(),cache=new Map(),feedbackTimers=new Set();
     const paths={workspace:'M3 4h18v16H3zM15 4v16M18 8v8m-3-4h6',play:'m8 5 11 7-11 7z',copy:'M9 9h12v12H9zM15 9V3H3v12h6',check:'m5 12 4 4L19 6',pop:'M8 3h13v13H8zM3 8v13h13v-5M8 7h13',external:'M14 3h7v7m0-7L10 14M10 3H3v18h18v-7',full:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',close:'m6 6 12 12M18 6 6 18',dock:'M3 4h18v16H3zM7 15h10v5H7z'};
@@ -109,6 +146,7 @@
     function reset(record){
       clearTimeout(record.surfaceTimer);
       record.revision++;record.controller?.abort();record.controller=null;
+      record.controls?.destroy();record.controls=null;
       record.hls?.destroy();record.hls=null;
       if(record.video){record.lastSnapshot=snapshot(record);record.video.pause();record.video.removeAttribute('src');record.video.load();record.video.remove();record.video=null;}
       record.full.disabled=true;record.media.replaceChildren(record.preview);status(record);
@@ -149,7 +187,7 @@
       const events=new AbortController();floating.cancel=()=>{finish();events.abort();};
       window.addEventListener('resize',()=>{finish();clamp(host.getBoundingClientRect());},{signal:events.signal});
       window.addEventListener('blur',()=>finish(),{signal:events.signal});
-      root.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeFloating();}},{signal:events.signal});
+      root.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});else closeFloating();}},{signal:events.signal});
       const grip=document.createElement('div');grip.className='resize-grip';grip.tabIndex=0;grip.setAttribute('role','button');grip.setAttribute('aria-label','Resize player window');grip.title='Drag to resize';panel.append(grip);host.style.resize='none';
       const begin=(element,kind)=>{
         element.addEventListener('pointerdown',event=>{if(event.button!==0||event.target.closest('button'))return;event.preventDefault();finish();const rect=host.getBoundingClientRect();position={x:event.clientX,y:event.clientY,rect,element,id:event.pointerId,kind};element.setPointerCapture(event.pointerId);});
@@ -165,12 +203,24 @@
       begin(header,'move');begin(grip,'resize');
       if(startPlayback)void play(record);
     }
+    async function enhanceControls(record,video){
+      if(record.controls||!globalThis.KickRefinedPlayerControls)return;
+      try{
+        if(!globalThis.KickRefinedRecordedPlayer||!globalThis.KickRefinedRecordedTimeline){
+          await Promise.all(['recorded-timeline.js','recorded-player.js'].map(file=>KickRefined.loadFeature(file)));
+        }
+        if(record.video!==video||record.controls)return;
+        record.controls=KickRefinedRecordedPlayer.create({video,surface:record.media,clip:record.clip,
+          getSource:()=>record.info?.src,getHls:()=>record.hls,openSampler,fullscreen:()=>fullscreen(record)});
+      }catch{/* Native controls remain available if the enhancement cannot load. */}
+    }
     async function play(record){
       // Only ordinary chat previews are exclusive. Workspace tiles own their
       // players independently; multiview controls which of them are audible.
       if(active&&active!==record&&!active.workspace){if(floating?.record===active)closeFloating();else reset(active);}
       reset(record);if(!record.workspace)active=record;
       const revision=record.revision,video=document.createElement('video');record.video=video;video.controls=true;video.playsInline=true;video.preload='none';video.setAttribute('aria-label',record.clip.kind==='vod'?'Kick recording video':'Kick clip video');record.media.replaceChildren(video);record.full.disabled=false;focusSurface(record);
+      if(record.workspace||record.imported)void enhanceControls(record,video);
       const valid=()=>!disposed&&enabled&&record.revision===revision&&!!record.video&&(record.host.isConnected||floating?.record===record||!!record.workspace);
       const fail=reason=>{if(valid()){const detail=typeof reason==='string'?reason:video.error?.message||'Video playback failed';reset(record);record.status.title=detail;status(record,/codec|SourceBuffer|not supported/i.test(detail)?'This browser could not decode the video. Open it on Kick or try another browser.':'Could not load this video. Retry Play or open it on Kick.');}};
       video.addEventListener('error',()=>fail(),{once:true});status(record,record.clip.kind==='vod'?'Loading recording…':'Loading clip…');
@@ -194,31 +244,9 @@
         const start=()=>{if(!valid())return;if(record.resume?.paused){status(record);return;}video.play().then(()=>{if(valid())status(record);}).catch(()=>{if(valid())status(record,'Press Play in the video controls to start.');});};
         if(/\.mp4(?:\?|$)/i.test(data.src)){video.src=data.src;start();}
         else {
-          hlsModule ||= import(api.runtime.getURL('vendor/hls.light.mjs')).catch(error=>{hlsModule=null;throw error;});
-          const {default:Hls}=await hlsModule;if(!valid())return;
+          const {default:Hls}=await getHlsLibrary();if(!valid())return;
           if(!Hls.isSupported()){if(video.canPlayType('application/vnd.apple.mpegurl')){video.src=data.src;start();return;}throw Error('Playback unsupported');}
-          // Firefox's imported-module XHR cannot attach an Origin. Fetch from the
-          // content script instead; preserve HLS byte ranges and abort on teardown.
-          class MediaLoader extends Hls.DefaultConfig.loader {
-            load(context,config,callbacks){
-              this.context=context;this.callbacks=callbacks;this.controller=new AbortController();this.stats.loading.start=performance.now();
-              const headers={...context.headers};if(context.rangeEnd)headers.Range=`bytes=${context.rangeStart||0}-${context.rangeEnd-1}`;
-              this.requestTimeout=setTimeout(()=>{this.stats.aborted=true;this.controller.abort();callbacks.onTimeout(this.stats,context,this.response);},config.loadPolicy?.maxLoadTimeMs||config.timeout||20000);
-              fetch(context.url,{headers,credentials:'omit',referrerPolicy:'no-referrer',signal:this.controller.signal}).then(async response=>{
-                this.response=response;if(!response.ok)throw Error(`HTTP ${response.status}`);this.stats.loading.first=performance.now();
-                const data=context.responseType==='arraybuffer'?await response.arrayBuffer():await response.text();if(this.stats.aborted)return;
-                clearTimeout(this.requestTimeout);this.stats.loading.end=performance.now();this.stats.loaded=this.stats.total=typeof data==='string'?data.length:data.byteLength;
-                this.stats.bwEstimate=this.stats.total*8000/Math.max(1,this.stats.loading.end-this.stats.loading.first);
-                callbacks.onProgress?.(this.stats,context,data,response);
-                callbacks.onSuccess({url:response.url,data,code:response.status},this.stats,context,response);
-              }).catch(error=>{clearTimeout(this.requestTimeout);if(!this.stats.aborted)callbacks.onError({code:this.response?.status||0,text:error.message},context,this.response,this.stats);});
-            }
-            abort(){if(this.stats.aborted)return;this.stats.aborted=true;clearTimeout(this.requestTimeout);this.controller?.abort();this.callbacks?.onAbort?.(this.stats,this.context,this.response);}
-            destroy(){this.callbacks=null;if(!this.stats.loading.end)this.abort();this.context=this.response=null;}
-            getResponseHeader(name){return this.response?.headers.get(name)||null;}
-            getCacheAge(){return Number(this.getResponseHeader('age'))||0;}
-          }
-          const hls=new Hls({loader:MediaLoader,enableWorker:false,maxBufferLength:15,maxMaxBufferLength:30});record.hls=hls;
+          const hls=createHls(Hls,{maxBufferLength:15,maxMaxBufferLength:30});record.hls=hls;
           hls.on(Hls.Events.ERROR,(_event,data)=>{if(data.fatal){console.warn('[Immersion] Video playback failed:',data.details,data.error?.message||data.reason||'');fail(`${data.details}: ${data.error?.message||data.reason||''}`);}});
           hls.on(Hls.Events.MANIFEST_PARSED,start);hls.loadSource(data.src);hls.attachMedia(video);
         }
@@ -289,7 +317,7 @@
           const placeholder=document.createElement('div');placeholder.className='kr-clip-location';const root=shadow(placeholder),label=document.createElement('div');label.className='location';label.textContent='Clip is in the workspace';const show=button('Show clip in workspace','workspace',()=>record.host.scrollIntoView({block:'nearest'}));label.append(show);root.append(label);
           if(record.host.isConnected)record.host.before(placeholder);record.placeholder=placeholder;
           record.host.dataset.workspace='true';container.append(record.host);hooks.info({...record.info,title:record.title.textContent,credit:record.credit.textContent,duration:Number.isFinite(record.video?.duration)?record.video.duration:record.info?.duration||0});
-          if(record.video){focusSurface(record);record.video.muted=true;record.video.volume=before.volume;if(!before.paused)void record.video.play().catch(()=>{});}
+          if(record.video){focusSurface(record);void enhanceControls(record,record.video);record.video.muted=true;record.video.volume=before.volume;if(!before.paused)void record.video.play().catch(()=>{});}
           else {record.resume=record.resume||before;void play(record);}
         },
         setMuted(value){record.workspaceMuted=value;if(record.video&&record.video.muted!==value)record.video.muted=value;},

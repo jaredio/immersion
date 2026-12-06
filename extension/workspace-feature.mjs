@@ -10,6 +10,8 @@ import './player-state.js';
 import './multi-chat.js';
 import './multi-stream-player.js';
 import './multi-stream-tile.js';
+import './recorded-timeline.js';
+import './recorded-player.js';
 import './multi-clip-tile.js';
 import './multi-directory.js';
 import './multiview.js';

@@ -193,5 +193,5 @@
     for(const node of root?.querySelectorAll('[data-kr-unified-row]')||[])node.remove();
     for(const node of root?.querySelectorAll('[data-kr-unified-source],[data-kr-unified-bar],[data-kr-native-timeline]')||[]){node.removeAttribute('data-kr-unified-source');node.removeAttribute('data-kr-unified-bar');node.removeAttribute('data-kr-native-timeline');}
   }
-  globalThis.KickRefinedPlayerControls={sync,clear};
+  globalThis.KickRefinedPlayerControls={sync,clear,icon:svg,styles:style.textContent};
 })();

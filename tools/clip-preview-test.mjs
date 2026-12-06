@@ -18,6 +18,7 @@ const fixture=assets.fixture.replace(/<div class="stream-info">.*?<\/div>/,'').r
 let browser,context,offline=false,remoteCatalog=false,metadataRequests=0,vodRequests=0,segments=0,hold=false,releaseMetadata,fail=false,replayRequests=0,replayFail=false,replayStatus=503;
 let denseReplay=false;
 let downloadFailure=false,releaseDownload,holdDownload=false;
+let storyboards=0;
 if(engine==='chromium'){
   const extension=path.join(root,'dist/chrome');context=await chromium.launchPersistentContext(path.join(root,`tmp/clip-preview-${Date.now()}`),{executablePath:chromium.executablePath(),headless:true,viewport:{width:1440,height:1000},args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
   const worker=await extensionWorker(context);await worker.evaluate(()=>chrome.storage.local.set({settings:{chatClips:false}}));
@@ -46,6 +47,13 @@ try{
   await context.route('https://files.kick.com/**',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#83b7a2"/></svg>'}));
   const modernVOD={id:vod,status:'public',title:'Profile recording',duration:7384,viewer_count:12345,is_pinned:true,start_time:'2026-11-14T12:00:00Z',thumbnail:{src:'https://clips.kick.com/recording.webp'},channel:{slug:'native',username:'Native',profile_pic:'https://files.kick.com/avatar.webp'}};
   const cors={'access-control-allow-origin':'https://kick.com'};
+  const storyboardURL=`https://web.kick.com/api/v1/videos/${vod}/storyboards`;
+  await context.route(storyboardURL,route=>{
+    storyboards++;
+    if(offline)return route.fulfill({headers:cors,status:404});
+    return route.fulfill({headers:cors,json:{count:4,interval_secs:1,renditions:[{columns:2,rows:2,tile:{width:160,height:90},sheets:[`${storyboardURL}/lowest/1s/0-4.jpg`]}]}});
+  });
+  await context.route(`${storyboardURL}/**`,route=>route.fulfill({headers:cors,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="90" fill="#294d3f"/><rect y="90" width="320" height="90" fill="#625182"/></svg>'}));
   await context.route('https://web.kick.com/api/v1/channels/123/videos',route=>route.fulfill({headers:cors,json:{data:[modernVOD]}}));
   await context.route(`https://web.kick.com/api/v1/channels/123/videos/${vod}`,route=>route.fulfill({headers:cors,json:{data:{...modernVOD,recording_url:'https://stream.kick.com/recording/media/hls/master.m3u8'}}}));
   await context.route('https://web.kick.com/api/v1/chat/123/history?*',route=>{
@@ -54,6 +62,7 @@ try{
   });
   await context.route(/^https:\/\/(?:clips|stream)\.kick\.com\//,async route=>{
     const name=new URL(route.request().url()).pathname.split('/').pop(),headers={'access-control-allow-origin':'*'};
+    if(name.startsWith('thumbnail-sheet-'))return route.fulfill({headers,status:404});
     if(name.endsWith('.webp'))return route.fulfill({headers,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#263a32"/><text x="35" y="100" fill="#b0ff8c" font-family="sans-serif" font-size="25">Clip preview</text></svg>'});
     const mediaRoot=path.join(root,'tests/clip-media',engine==='chromium'?'vp9':'');
     if(name==='playlist.m3u8'||name==='master.m3u8')return route.fulfill(downloadFailure?{headers,status:503}:{headers,contentType:'application/vnd.apple.mpegurl',path:path.join(mediaRoot,'playlist.m3u8')});
@@ -128,6 +137,22 @@ try{
     assert.equal(await preview.locator('.avatar img').getAttribute('src'),'https://files.kick.com/avatar.webp');
     assert.equal(await preview.locator('.avatar').evaluate(node=>getComputedStyle(node).borderRadius),'50%');
     assert.equal(await preview.getByRole('link',{name:'Open on Kick'}).getAttribute('href'),`https://kick.com/native/clips/${ids[0]}`);
+    if(!state){
+      const controls=preview.locator('[data-kr-recorded-controls]'),seek=controls.getByRole('slider',{name:'Seek',exact:true});
+      await controls.getByRole('button',{name:'Pause',exact:true}).click();
+      const time=await video().evaluate(node=>node.currentTime),width=await seek.evaluate(node=>node.clientWidth);
+      await seek.hover({position:{x:Math.floor(width*.60),y:8}});
+      await controls.locator('.recorded-frame canvas').waitFor();
+      assert.equal(await video().evaluate(node=>node.currentTime),time,'hovering a clip samples a separate video and keeps the preview paused in place');
+      assert.ok(await controls.locator('.recorded-track span').count()>0,'the timeline paints buffered media');
+      await seek.fill('1.5');
+      await page.waitForFunction(()=>Math.abs(document.getElementById('kr-clip-preview').shadowRoot.querySelector('.kr-chat-clip').shadowRoot.querySelector('video').currentTime-1.5)<.05);
+      await controls.getByRole('button',{name:'Settings',exact:true}).click();
+      await controls.getByLabel('Speed').selectOption('1.5');assert.equal(await video().evaluate(node=>node.playbackRate),1.5);
+      await controls.getByLabel('Speed').press('Escape');assert.equal(await controls.getByLabel('Speed').isVisible(),false,'closing settings keeps the preview open');
+      await controls.getByRole('button',{name:'Fullscreen',exact:true}).click();
+      await page.waitForFunction(()=>!!document.fullscreenElement);await page.evaluate(()=>document.exitFullscreen());
+    }
     await video().evaluate(node=>window.closedPreviewVideo=node);
     await preview.getByRole('button',{name:'Close clip preview',exact:true}).click();await preview.waitFor({state:'detached'});
     assert.equal(await page.evaluate(()=>closedPreviewVideo.paused&&!closedPreviewVideo.isConnected&&!closedPreviewVideo.getAttribute('src')),true,'close stops and disconnects the media');
@@ -153,6 +178,18 @@ try{
     assert.equal(await preview.locator('footer .media-detail-views').textContent(),'12,345 views');
     assert.equal(await preview.locator('footer .media-detail-date time').getAttribute('datetime'),'2026-11-14T12:00:00.000Z');
     assert.equal(await preview.locator('footer .media-detail-creator').count(),0,'recordings do not show a clipper');
+    assert.equal(storyboards,Number(state),'storyboards wait until the viewer uses the timeline');
+    const seek=preview.getByRole('slider',{name:'Seek',exact:true}),seekWidth=await seek.evaluate(node=>node.clientWidth);
+    await seek.hover({position:{x:Math.floor(seekWidth*.55),y:8}});
+    if(!state){
+      const sprite=preview.locator('.recorded-frame img');await sprite.waitFor();
+      assert.match(await sprite.getAttribute('src'),/\/storyboards\/lowest\//);
+      assert.ok(await sprite.evaluate(node=>node.naturalWidth>0&&node.style.top==='-100%'),'VOD hover picks the correct row from Kick’s storyboard');
+      await seek.hover({position:{x:seekWidth-2,y:8}});
+      assert.equal(await preview.locator('.recorded-hover').evaluate(node=>node.getBoundingClientRect().right<=node.parentElement.getBoundingClientRect().right+1),true,'the hover preview stays inside the timeline near the edge');
+      await mkdir('artifacts',{recursive:true});await preview.locator('dialog').screenshot({path:`artifacts/${engine}-recording-timeline.png`});
+    }else await preview.locator('.recorded-frame canvas').waitFor();
+    assert.equal(storyboards,Number(state)+1);
     await video().evaluate(node=>window.closedRecordingVideo=node);
     for(const width of [1440,390]){
       await page.setViewportSize({width,height:900});
@@ -206,6 +243,7 @@ try{
     await page.mouse.move(mainBox.x+100,12,{steps:12});await page.waitForFunction(()=>window.scrollY===0&&document.querySelector('main').scrollTop===0);
     const targetBox=await page.locator('main').boundingBox();await page.mouse.move(targetBox.x+100,targetBox.y+100,{steps:8});await page.mouse.up();
     const tile=workspace().locator(`.multi-tile[data-kind="${kind}"]`);await tile.locator('video').waitFor();
+    await tile.locator('[data-kr-recorded-controls]').getByRole('slider',{name:'Seek',exact:true}).waitFor();
     const footer=tile.locator('.multi-clip-details');
     for(const layout of ['grid','columns']){
       await workspace().getByRole('combobox',{name:'Multiview layout'}).selectOption(layout);
