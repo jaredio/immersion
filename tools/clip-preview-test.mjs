@@ -10,13 +10,15 @@ import {extensionWorker} from './extension-worker.mjs';
 const engine=process.env.KR_ENGINE||'chromium',root=process.cwd(),assets=await workspaceFixtures();
 const ids=[1,2,3].map(value=>'clip_'+String(value).padStart(26,'0'));
 const vod='00000000-0000-0000-0000-000000000001',vodHref=`https://kick.com/native/videos/${vod}`;
+const profileAvatar='https://files.kick.com/native-profile.webp',expiredAvatar='https://files.kick.com/expired-avatar.webp';
 const rows=ids.map((id,i)=>({id,title:['Clip one','Clip two','Clip three'][i],duration:2,views:100+i,privacy:'public',channel:{slug:'native'},thumbnail_url:`https://clips.kick.com/${id}/thumbnail.webp`,creator:{slug:'creator'},created_at:'2026-11-14T12:00:00Z'}));
 const card=(row,i)=>`<article data-testid="clips-card"><a data-testid="media-card-thumbnail" href="/native/clips/${row.id}"><img data-thumbnail src="${row.thumbnail_url}" alt=""><span>0:02</span></a><a href="/native/clips/${row.id}"><h3>${row.title}</h3></a></article>`;
 const vodCard=`<article data-testid="vods-card"><a data-testid="media-card-thumbnail" href="${vodHref}"><img data-thumbnail src="https://clips.kick.com/recording.webp" alt=""><span>2:03:04</span></a><a href="${vodHref}"><h3>Profile recording</h3></a></article>`;
 const profile=`<div id="channel-content"><header class="native-header"><div><button><img data-testid="channel-avatar" src="https://clips.kick.com/avatar.webp"><span class="live-badge">LIVE</span></button><button><h1 data-testid="channel-username">native</h1></button><h2 data-testid="livestream-title">Profile preview fixture</h2><a href="/category/music">Music</a></div><div><button data-testid="follow-button" aria-label="Follow">Follow</button></div></header><nav class="native-tabs"><a href="/native">Home</a><a href="/native/about">About</a><a href="/native/videos">Videos</a><a href="/native/clips" aria-current="page">Clips</a></nav><div>${rows.map(card).join('')}</div></div>`;
 const fixture=assets.fixture.replace(/<div class="stream-info">.*?<\/div>/,'').replace('</main>',profile.replace('</nav>','</nav>'+vodCard)+'</main>').replace('<div id="chatroom-messages"></div>',`<div id="chatroom-messages"><div data-index="1"><a href="https://kick.com/native/clips/${ids[0]}">A clip in chat</a></div></div>`).replace('<head>','<head><style>.native-header{display:flex;justify-content:space-between}.native-header img{width:50px;height:50px}.native-tabs{display:flex;gap:20px}article img{width:200px}@media(max-width:900px){main{width:calc(100% - 24px)!important;margin:12px!important}#channel-chatroom{display:none}}</style>');
 let browser,context,offline=false,remoteCatalog=false,metadataRequests=0,vodRequests=0,segments=0,hold=false,releaseMetadata,fail=false,replayRequests=0,replayFail=false,replayStatus=503;
-let denseReplay=false;
+const recordingStart='2026-11-14T12:00:00Z',recordingChatRequests=[];
+let denseReplay=false,modernRecording=false;
 let downloadFailure=false,releaseDownload,holdDownload=false;
 let storyboards=0;
 if(engine==='chromium'){
@@ -31,10 +33,10 @@ try{
   await context.route('https://kick.com/**',async route=>{
     const url=new URL(route.request().url());
     if(url.pathname.startsWith('/__extension/'))return route.fulfill({path:url.pathname.includes('/vendor/')?'dist/firefox/vendor/'+url.pathname.split('/').pop():'extension/'+url.pathname.split('/').pop(),headers:{'access-control-allow-origin':'*'}});
-    if(/^\/api\/v2\/channels\/[^/]+$/.test(url.pathname)){const slug=url.pathname.split('/').pop();return route.fulfill({json:{slug,id:remoteCatalog&&slug==='native'?123:undefined,user:{username:slug},livestream:offline&&slug==='native'?null:{is_live:true,session_title:'Live fixture'}}});}
+    if(/^\/api\/v2\/channels\/[^/]+$/.test(url.pathname)){const slug=url.pathname.split('/').pop();return route.fulfill({json:{slug,id:(remoteCatalog||modernRecording)&&slug==='native'?123:undefined,user:{username:slug,profile_pic:slug==='native'?profileAvatar:undefined},livestream:offline&&slug==='native'?null:{is_live:true,session_title:'Live fixture'}}});}
     if(url.pathname.endsWith('/clips')&&url.pathname.startsWith('/api/'))return route.fulfill({json:{clips:rows}});
     if(url.pathname==='/api/v2/channels/native/videos')return route.fulfill({json:[]});
-    if(url.pathname===`/api/v1/video/${vod}`){vodRequests++;return route.fulfill(fail||remoteCatalog?{status:503,body:'Unavailable'}:{json:{uuid:vod,created_at:'2026-11-14T12:00:00Z',source:'https://stream.kick.com/recording/media/hls/master.m3u8',status:'public',livestream:{views:12345,session_title:'Profile recording',duration:7384000,channel:{slug:'native',user:{username:'Native',profilepic:'https://files.kick.com/avatar.webp'}}}}});}
+    if(url.pathname===`/api/v1/video/${vod}`){vodRequests++;return route.fulfill(fail||remoteCatalog||modernRecording?{status:503,body:'Unavailable'}:{json:{uuid:vod,created_at:recordingStart,source:'https://stream.kick.com/recording/media/hls/master.m3u8',status:'public',livestream:{views:12345,session_title:'Profile recording',start_time:'2026-11-14 12:00:00',channel_id:123,duration:7384000,channel:{slug:'native',user:{username:'Native',profilepic:expiredAvatar}}}}});}
     if(url.href===vodHref)return route.fulfill({status:404,contentType:'text/html',body:'<!doctype html><title>Video Not Found - KICK Streaming</title>'});
     if(url.pathname.endsWith('/links'))return route.fulfill({json:[]});
     if(url.pathname.startsWith('/api/v2/clips/')){
@@ -45,7 +47,8 @@ try{
     return route.fulfill({contentType:'text/html',body:offline?fixture.replace('<span class="live-badge">LIVE</span>',''):fixture});
   });
   await context.route('https://files.kick.com/**',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#83b7a2"/></svg>'}));
-  const modernVOD={id:vod,status:'public',title:'Profile recording',duration:7384,viewer_count:12345,is_pinned:true,start_time:'2026-11-14T12:00:00Z',thumbnail:{src:'https://clips.kick.com/recording.webp'},channel:{slug:'native',username:'Native',profile_pic:'https://files.kick.com/avatar.webp'}};
+  await context.route(expiredAvatar,route=>route.fulfill({status:404,body:'Avatar unavailable'}));
+  const modernVOD={id:vod,status:'public',title:'Profile recording',duration:7384,viewer_count:12345,is_pinned:true,start_time:recordingStart,thumbnail:{src:'https://clips.kick.com/recording.webp'},channel:{slug:'native',username:'Native'}};
   const cors={'access-control-allow-origin':'https://kick.com'};
   const storyboardURL=`https://web.kick.com/api/v1/videos/${vod}/storyboards`;
   await context.route(storyboardURL,route=>{
@@ -58,6 +61,12 @@ try{
   await context.route(`https://web.kick.com/api/v1/channels/123/videos/${vod}`,route=>route.fulfill({headers:cors,json:{data:{...modernVOD,recording_url:'https://stream.kick.com/recording/media/hls/master.m3u8'}}}));
   await context.route('https://web.kick.com/api/v1/chat/123/history?*',route=>{
     replayRequests++;
+    const offset=(Date.parse(new URL(route.request().url()).searchParams.get('start_time'))-Date.parse(recordingStart))/1000;
+    if(offset>=0&&offset<7384){
+      recordingChatRequests.push(offset);
+      const messages=[[0,'VOD first message'],[2,'VOD later message'],[3602,'VOD message an hour in']].filter(([time])=>time>=offset&&time<offset+5).map(([time,content])=>({id:`vod-${time}`,created_at:new Date(Date.parse(recordingStart)+time*1000).toISOString(),content,sender:{username:'VODViewer'}}));
+      return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{data:{messages}}});
+    }
     return route.fulfill(replayFail?{status:replayStatus,body:'Unavailable',headers:{'access-control-allow-origin':'*'}}:{headers:{'access-control-allow-origin':'*'},json:{data:{messages:[{id:'a',created_at:'2026-11-15T00:00:00Z',content:'First replay message <script>evil</script>',sender:{username:'FirstViewer',identity:{color:'#b0ff8c'}}},{id:'b',created_at:'2026-11-15T00:00:02Z',content:'Later message [emote:1:Hello]',sender:{username:'SecondViewer'}},...(denseReplay?Array.from({length:60},(_,i)=>({id:`dense-${i}`,created_at:'2026-11-15T00:00:02Z',content:`A busy replay message ${i} with some text that can wrap and an emote [emote:1:Hello]`,sender:{username:`Viewer${i}`}})):[])]}}});
   });
   await context.route(/^https:\/\/(?:clips|stream)\.kick\.com\//,async route=>{
@@ -163,7 +172,7 @@ try{
     await query.fill('');
   }
   for(const state of [false,true]){
-    offline=state;await load();const original=page.url(),pages=context.pages().length,before=vodRequests;
+    offline=modernRecording=state;await load();const original=page.url(),pages=context.pages().length,before=vodRequests,chatBefore=recordingChatRequests.length;
     await library.getByRole('link',{name:'Videos',exact:true}).click();
     const query=library.getByRole('searchbox',{name:'Find a video'});await query.fill('Profile recording');
     const thumb=library.locator('.items .thumb').first();await thumb.waitFor();assert.equal(vodRequests,before,'browsing recordings never loads playback metadata');
@@ -174,7 +183,7 @@ try{
     assert.equal(await video().getAttribute('aria-label'),'Kick recording video');assert.equal(await video().evaluate(node=>node.muted),false);
     assert.equal(await page.evaluate(()=>document.querySelector('main video').paused),true);
     assert.equal(await preview.getByRole('link',{name:'Open on Kick'}).getAttribute('href'),vodHref);
-    assert.equal(await preview.locator('.footer-actions button:visible').count(),0,'clip-only actions stay hidden for recordings');
+    assert.equal(await preview.locator('.footer-actions .download').count(),0,'clip downloads stay hidden for recordings');
     assert.equal(await preview.locator('footer .media-detail-views').textContent(),'12,345 views');
     assert.equal(await preview.locator('footer .media-detail-date time').getAttribute('datetime'),'2026-11-14T12:00:00.000Z');
     assert.equal(await preview.locator('footer .media-detail-creator').count(),0,'recordings do not show a clipper');
@@ -185,11 +194,38 @@ try{
       const sprite=preview.locator('.recorded-frame img');await sprite.waitFor();
       assert.match(await sprite.getAttribute('src'),/\/storyboards\/lowest\//);
       assert.ok(await sprite.evaluate(node=>node.naturalWidth>0&&node.style.top==='-100%'),'VOD hover picks the correct row from Kick’s storyboard');
+      const tiles=await seek.evaluate(async node=>{
+        const sheet=node.getRootNode().querySelector('.recorded-frame img'),crops=new Set();
+        const {left,top,width}=node.getBoundingClientRect();
+        for(const position of [.1,.28,.58,.89,.1,.28,.58,.89]){
+          node.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',clientX:left+width*position,clientY:top+8}));
+          await new Promise(requestAnimationFrame);
+          crops.add(`${sheet.style.left},${sheet.style.top}`);
+        }
+        return crops.size;
+      });
+      assert.ok(tiles>=3,'a loaded sheet updates across consecutive pointer moves without a pause');
       await seek.hover({position:{x:seekWidth-2,y:8}});
       assert.equal(await preview.locator('.recorded-hover').evaluate(node=>node.getBoundingClientRect().right<=node.parentElement.getBoundingClientRect().right+1),true,'the hover preview stays inside the timeline near the edge');
       await mkdir('artifacts',{recursive:true});await preview.locator('dialog').screenshot({path:`artifacts/${engine}-recording-timeline.png`});
     }else await preview.locator('.recorded-frame canvas').waitFor();
     assert.equal(storyboards,Number(state)+1);
+    assert.equal(recordingChatRequests.length,chatBefore,'opening a VOD does not fetch chat');
+    const chat=preview.getByRole('button',{name:'Pop out chat replay',exact:true});
+    const message=text=>preview.locator('.replay-messages p').filter({hasText:text});
+    await video().evaluate(node=>{node.pause();node.currentTime=0;window.replayRecordingVideo=node;});
+    await chat.click();await message('VOD first message').waitFor();
+    await page.waitForFunction(src=>{
+      const image=document.getElementById('kr-clip-preview')?.shadowRoot.querySelector('dialog[data-replay] .avatar img');
+      return image?.src===src&&image.naturalWidth>0;
+    },profileAvatar);
+    assert.equal(await message('VOD later message').count(),0);
+    await video().evaluate(node=>{node.currentTime=2.5;});
+    await message('VOD later message').waitFor();
+    await video().evaluate(node=>{node.currentTime=0;});
+    await message('VOD later message').waitFor({state:'detached'});
+    await preview.getByRole('button',{name:'Collapse chat replay',exact:true}).click();
+    assert.equal(await video().evaluate(node=>node===window.replayRecordingVideo),true,'closing replay keeps the VOD player');
     await video().evaluate(node=>window.closedRecordingVideo=node);
     for(const width of [1440,390]){
       await page.setViewportSize({width,height:900});
@@ -206,6 +242,7 @@ try{
     await library.getByRole('link',{name:'Videos',exact:true}).click();
     await modifiedLinks(library.locator('.items .thumb').first(),vodHref);
   }
+  modernRecording=false;
   await load();
   {
   // Profile media stays independent of the chat-clips preference (disabled above).
@@ -343,6 +380,7 @@ try{
   denseReplay=true;
   await preview.getByRole('button',{name:'Pop out chat replay',exact:true}).click();
   await preview.getByText('FirstViewer',{exact:true}).waitFor();
+  assert.equal(await preview.getByText('Synced to clip · read only',{exact:true}).count(),0);
   const replaySizes=()=>preview.locator('.body').evaluate(node=>[node,node.querySelector('.stage'),node.querySelector('.replay')].map(element=>{const box=element.getBoundingClientRect();return {width:Math.round(box.width),height:Math.round(box.height)};}));
   const initialReplaySizes=await replaySizes();
   assert.ok((await preview.locator('.replay-messages').textContent()).includes('<script>evil</script>'),'messages render as text');assert.equal(await preview.locator('.replay-messages script').count(),0);
@@ -357,8 +395,8 @@ try{
   await video().evaluate(node=>{node.currentTime=0;node.dispatchEvent(new Event('timeupdate'));});await preview.getByText('SecondViewer',{exact:true}).waitFor({state:'detached'});
   assert.equal(await preview.getByText('FirstViewer',{exact:true}).evaluate(node=>node.parentElement===retainedReplayRow),true,'backward seeks preserve rows that remain visible');
   const replayCount=replayRequests;await preview.getByRole('button',{name:'Collapse chat replay',exact:true}).click();assert.equal(await preview.locator('.replay').count(),0);assert.equal(await video().evaluate(node=>node===window.replayOriginalVideo),true,'closing replay preserves the clip player');assert.equal(replayRequests,replayCount);
-  replayFail=true;await preview.getByRole('button',{name:'Pop out chat replay',exact:true}).click();await preview.getByText('Chat replay is temporarily unavailable. Try again.',{exact:true}).waitFor();assert.equal(await preview.locator('.replay-note').isVisible(),false,'failed replay never claims to be synced');replayFail=false;await preview.getByRole('button',{name:'Retry chat replay'}).click();await preview.getByText('FirstViewer',{exact:true}).waitFor();await preview.getByRole('button',{name:'Collapse chat replay',exact:true}).click();
-  replayFail=true;replayStatus=404;await preview.getByRole('button',{name:'Pop out chat replay',exact:true}).click();await preview.getByText('Kick no longer has chat replay for this clip.',{exact:true}).waitFor();assert.equal(await preview.getByRole('button',{name:'Retry chat replay'}).isVisible(),false);assert.equal(await preview.locator('.replay-note').isVisible(),false);await preview.getByRole('button',{name:'Collapse chat replay',exact:true}).click();replayFail=false;replayStatus=503;
+  replayFail=true;await preview.getByRole('button',{name:'Pop out chat replay',exact:true}).click();await preview.getByText('Chat replay is temporarily unavailable. Try again.',{exact:true}).waitFor();replayFail=false;await preview.getByRole('button',{name:'Retry chat replay'}).click();await preview.getByText('FirstViewer',{exact:true}).waitFor();await preview.getByRole('button',{name:'Collapse chat replay',exact:true}).click();
+  replayFail=true;replayStatus=404;await preview.getByRole('button',{name:'Pop out chat replay',exact:true}).click();await preview.getByText('Kick no longer has chat replay for this video.',{exact:true}).waitFor();assert.equal(await preview.getByRole('button',{name:'Retry chat replay'}).isVisible(),false);await preview.getByRole('button',{name:'Collapse chat replay',exact:true}).click();replayFail=false;replayStatus=503;
   const download=preview.locator('button.download');
   const initialBox=await download.boundingBox(),initialDialog=await preview.locator('dialog').boundingBox();
   await download.evaluate(button=>{
@@ -458,5 +496,22 @@ try{
   if(engine==='chromium')await (await extensionWorker(context)).evaluate(()=>chrome.storage.local.set({settings:{enabled:false,chatClips:false}}));
   else await page.evaluate(()=>browser.storage.local.set({settings:{enabled:false,chatClips:false}}));
   await preview.waitFor({state:'detached'});assert.equal(await page.locator('#kr-channel-root video').count(),0);assert.ok(segments>0,'real HLS media played');assert.deepEqual(errors,[]);
-  console.log(`${engine}: online/offline previews, card dragging, feed refresh during drag, movable/resizable windows, same-player docking, expanded-profile drag, edge scrolling, nonoverlapping workspace controls, MP4/replay and cleanup passed`);
+
+  // A synthetic media clock covers distant seeks without a multi-hour media fixture.
+  const longReplay=await context.newPage(),chatBefore=recordingChatRequests.length;
+  for(const file of ['shared.js','clip-tools.js','clip-replay.js'])await longReplay.addScriptTag({path:'extension/'+file});
+  await longReplay.evaluate(start=>{
+    const video=new EventTarget();video.currentTime=0;video.duration=7384;
+    const controller=KickRefinedClipReplay.create({container:document.body,video,data:{replay:{channelId:123,startedAt:Date.parse(start)}},signal:new AbortController().signal,onClose(){}});
+    window.seekReplay=time=>{video.currentTime=time;video.dispatchEvent(new Event('seeking'));};
+    window.closeReplay=()=>controller.destroy();
+  },recordingStart);
+  const messages=longReplay.locator('.replay-messages p');
+  await messages.filter({hasText:'VOD first message'}).waitFor();
+  await longReplay.evaluate(()=>seekReplay(3602.5));
+  await messages.filter({hasText:'VOD message an hour in'}).waitFor();
+  assert.equal(await messages.filter({hasText:'VOD first message'}).count(),0,'a distant seek clears old messages');
+  assert.ok(recordingChatRequests.slice(chatBefore).every(offset=>[0,5,3595,3600,3605].includes(offset)),'VOD chat fetches bounded windows around the current position');
+  await longReplay.evaluate(()=>closeReplay());await longReplay.close();
+  console.log(`${engine}: online/offline previews, card dragging, feed refresh during drag, movable/resizable windows, same-player docking, expanded-profile drag, edge scrolling, nonoverlapping workspace controls, MP4, clip/VOD replay and cleanup passed`);
 }finally{await context.close();await browser?.close();}

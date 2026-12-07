@@ -47,7 +47,9 @@
     const url=new URL(data.source);
     if(url.protocol!=='https:'||url.hostname!=='stream.kick.com'||url.port||url.username||url.password||!url.pathname.endsWith('/media/hls/master.m3u8'))throw Error('Recording unavailable');
     const image=value=>{try{const url=new URL(value);return url.protocol==='https:'&&url.hostname.endsWith('.kick.com')&&!url.port&&!url.username&&!url.password?url.href:'';}catch{return '';}};
-    return {...mediaDetails({views:stream.views??data.views??stream.view_count??data.view_count,created_at:data.created_at??stream.created_at}),src:url.href,title:typeof stream.session_title==='string'?stream.session_title.slice(0,300):'Kick recording',creator:'',credit:vod.channel,duration:Number.isFinite(stream.duration)&&stream.duration>0?stream.duration/1000:0,channelName:typeof channel.user?.username==='string'?channel.user.username.slice(0,80):vod.channel,channelImage:image(channel.user?.profilepic),poster:KickRefined.vodThumbnail(stream.thumbnail?.src,vod.id)};
+    const replay=globalThis.KickRefinedClipTools?.replayAnchor(stream.channel_id??channel.id,stream.start_time??data.start_time);
+    const user=channel.user,channelImage=image(user?.profilepic)||image(channel.profile_pic)||image(user?.profile_pic)||image(user?.profilePic);
+    return {...mediaDetails({views:stream.views??data.views??stream.view_count??data.view_count,created_at:data.created_at??stream.created_at}),src:url.href,title:typeof stream.session_title==='string'?stream.session_title.slice(0,300):'Kick recording',creator:'',credit:vod.channel,duration:Number.isFinite(stream.duration)&&stream.duration>0?stream.duration/1000:0,channelName:typeof user?.username==='string'?user.username.slice(0,80):vod.channel,channelImage,poster:KickRefined.vodThumbnail(stream.thumbnail?.src,vod.id),replay};
   }
   async function mediaJSON(url,signal){
     const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal});
@@ -65,8 +67,9 @@
     if(data?.is_live||data?.status!=='public')throw Error('Recording unavailable');
     return vodMetadata({
       uuid:data.id,status:data.status,source:data.recording_url,created_at:data.start_time,
-      livestream:{session_title:data.title,duration:data.duration*1000,views:data.viewer_count,thumbnail:data.thumbnail,
-        channel:{slug:data.channel?.slug,user:{username:data.channel?.username,profilepic:data.channel?.profile_pic}}}
+      livestream:{session_title:data.title,start_time:data.start_time,duration:data.duration*1000,views:data.viewer_count,thumbnail:data.thumbnail,
+        channel:{id:channelID,slug:data.channel?.slug,profile_pic:data.channel?.profile_pic,
+          user:{username:data.channel?.username??channel.user?.username,profile_pic:channel.user?.profile_pic,profilePic:channel.user?.profilePic}}}
     },vod);
   }
   let hlsModule;

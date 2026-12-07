@@ -297,7 +297,7 @@
     const request=++previewRequest,path=location.pathname;
     if(!globalThis.KickRefinedClipPreview)await KickRefined.loadFeature('clip-preview-feature.mjs');
     if(disposed||!settings.enabled||request!==previewRequest||path!==location.pathname)return;
-    clipPreview ||= KickRefinedClipPreview.create({onActiveChange:(value,restore)=>{previewAudioActive=value;multi?.setPreviewMuted(value,restore);}});
+    clipPreview ||= KickRefinedClipPreview.create({loadChannel:slug=>support.channel(slug),onActiveChange:(value,restore)=>{previewAudioActive=value;multi?.setPreviewMuted(value,restore);}});
     return clipPreview.open(row,opener,restoreFocus);
   }
   function popoutLibraryMedia(row){

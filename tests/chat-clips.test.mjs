@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 const context=vm.createContext({URL});
 vm.runInContext(await readFile(new URL('../extension/shared.js',import.meta.url),'utf8'),context);
+vm.runInContext(await readFile(new URL('../extension/clip-tools.js',import.meta.url),'utf8'),context);
 vm.runInContext(await readFile(new URL('../extension/chat-clips.js',import.meta.url),'utf8'),context);
 const {parseClip,parseVOD,metadata,mediaURL,vodMetadata}=context.KickRefinedClips;
 const id='clip_01M5VG3B8WEFY068DP0GCHKSGW';
@@ -22,6 +23,15 @@ test('recording metadata uses the video API source and verifies recording owners
   const result=vodMetadata(data,vod);assert.equal(result.src,src);assert.equal(result.title,'Sunday Livestream');assert.equal(result.duration,9159);assert.equal(result.channelName,'NickWhite');assert.equal(result.channelImage,'https://files.kick.com/avatar.webp');
   for(const patch of [{uuid:'other'},{is_private:true},{is_pruned:true},{deleted_at:'2026-11-15'},{status:'private'},{source:'https://evil.test/archive/media/hls/master.m3u8'},{source:'https://stream.kick.com.evil.test/archive/media/hls/master.m3u8'},{source:'http://stream.kick.com/archive/media/hls/master.m3u8'},{source:'https://user@stream.kick.com/archive/media/hls/master.m3u8'},{source:null},{livestream:{...data.livestream,channel:{slug:'another'}}}])assert.throws(()=>vodMetadata({...data,...patch},vod));
   assert.throws(()=>vodMetadata('<title>Video Not Found</title>',vod),'HTML pages are not playback metadata');
+});
+test('recording chat is anchored to the broadcast start, independently of publication time',()=>{
+  const uuid='7a56d0e3-f920-4aac-8dbc-1869294136b5',vod=parseVOD(`https://kick.com/a/videos/${uuid}`);
+  const data={uuid,source:'https://stream.kick.com/archive/media/hls/master.m3u8',created_at:'2026-11-14T12:00:06Z',livestream:{channel_id:123,start_time:'2026-11-14 12:00:00',channel:{slug:'a'}}};
+  const {replay,created}=vodMetadata(data,vod);
+  assert.equal(replay.channelId,123);
+  assert.equal(replay.startedAt,Date.parse('2026-11-14T12:00:00Z'));
+  assert.equal(created-replay.startedAt,6000);
+  assert.equal(vodMetadata({...data,livestream:{...data.livestream,start_time:undefined}},vod).replay,null);
 });
 test('chat clip links accept only exact HTTPS Kick origins and supported clip routes',()=>{
   const clip=parseClip(`https://kick.com/sweatergxd/clips/${id}?ref=test`);

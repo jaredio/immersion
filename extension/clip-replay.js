@@ -1,16 +1,16 @@
-/* A read-only replay panel follows the clip's media clock, including seeks. */
+/* Chat replay follows the recorded player's media clock, including seeks. */
 (() => {
   function create({container,video,data,signal,onClose}){
     const abort=new AbortController(),cache=new Map(),pending=new Set(),failed=new Map(),rows=new Map();
     let disposed=false,lastItems=[],lastTime=-1,active=0,queue=[],timeline=null,lastStart=-1,lastEnd=-1;
-    const pane=document.createElement('section');pane.className='replay';pane.setAttribute('aria-label','Clip chat replay');
+    const pane=document.createElement('section');pane.className='replay';pane.setAttribute('aria-label','Chat replay');
     const header=document.createElement('div');header.className='replay-header';const heading=document.createElement('strong');heading.textContent='Chat replay';
     const close=document.createElement('button');close.type='button';close.className='replay-collapse';close.setAttribute('aria-label','Collapse chat replay');close.title='Collapse chat replay';close.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';close.addEventListener('click',onClose);
     header.append(heading,close);const list=document.createElement('div');list.className='replay-messages';list.setAttribute('role','log');list.setAttribute('aria-label','Replay messages');
     const status=document.createElement('p');status.className='replay-status';status.setAttribute('role','status');
     const retry=document.createElement('button');retry.type='button';retry.className='replay-retry';retry.textContent='Retry chat replay';retry.hidden=true;
-    const note=document.createElement('div');note.className='replay-note';note.textContent='Synced to clip · read only';pane.append(header,list,status,retry,note);container.append(pane);
-    const duration=()=>Number.isFinite(video.duration)?Math.min(600,video.duration):Math.min(600,data.duration||180);
+    pane.append(header,list,status,retry);container.append(pane);
+    const duration=()=>Number.isFinite(video.duration)?video.duration:data.duration||180;
     function content(node,text){
       const pattern=/\[emote:(\d{1,12}):([^\]]{1,100})\]/g;let at=0;
       for(const match of text.matchAll(pattern)){node.append(document.createTextNode(text.slice(at,match.index)));const image=document.createElement('img');image.className='replay-emote';image.src=`https://files.kick.com/emotes/${match[1]}/fullsize`;image.alt=match[2];image.title=match[2];image.loading='lazy';image.addEventListener('error',()=>image.replaceWith(document.createTextNode(match[2])),{once:true});node.append(image);at=match.index+match[0].length;}
@@ -50,9 +50,9 @@
           lastItems=items;if(follow||time<lastTime)list.scrollTop=list.scrollHeight;
         }
       }
-      lastTime=time;const failure=failed.get(bucket),message=failure?.message||(pending.has(bucket)?'Loading chat replay…':lastItems.length?'':'No messages at this point in the clip.');
+      lastTime=time;const failure=failed.get(bucket),message=failure?.message||(pending.has(bucket)?'Loading chat replay…':lastItems.length?'':'No messages at this point.');
       if(status.textContent!==message)status.textContent=message;
-      retry.hidden=!failure?.retryable;note.hidden=!!failure||!cache.has(bucket);
+      retry.hidden=!failure?.retryable;
     }
     async function load(bucket){
       try{
@@ -62,7 +62,12 @@
         const body=JSON.parse(await KickRefined.readText(response,{maxBytes:2097152,signal}));if(disposed)return;
         cache.set(bucket,KickRefinedClipTools.messages(body,data.replay,duration()));failed.delete(bucket);while(cache.size>30)cache.delete(cache.keys().next().value);
         timeline=null;lastStart=lastEnd=-1;
-      }catch(error){if(!disposed&&!abort.signal.aborted)failed.set(bucket,KickRefinedClipTools.replayFailure(error));}
+      }catch(error){
+        if(!disposed&&!abort.signal.aborted){
+          failed.set(bucket,KickRefinedClipTools.replayFailure(error));
+          while(failed.size>30)failed.delete(failed.keys().next().value);
+        }
+      }
       finally{pending.delete(bucket);active--;if(!disposed){render();drain();}}
     }
     function drain(){while(!disposed&&!abort.signal.aborted&&active<2&&queue.length){const bucket=queue.shift();active++;void load(bucket);}}

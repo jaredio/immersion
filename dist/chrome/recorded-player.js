@@ -112,16 +112,21 @@
     }
     function show(fraction){
       const length=duration();if(!length)return;
-      const target=length*fraction,center=timeline.clientWidth*fraction;
+      const target=length*fraction,width=timeline.clientWidth,center=width*fraction;
       hoverTime.value=clock(target);hover.hidden=false;
-      hover.style.setProperty('--hover-x',`${center}px`);hover.style.setProperty('--timeline-width',`${timeline.clientWidth}px`);
+      hover.style.setProperty('--hover-x',`${center}px`);hover.style.setProperty('--timeline-width',`${width}px`);
       frames.show(Math.min(target,Math.max(0,length-.05)));
     }
-    function hide(){hover.hidden=true;frames.hide();}
+    let pointerFrame=0,pointerX=0;
+    function hide(){cancelAnimationFrame(pointerFrame);pointerFrame=0;hover.hidden=true;frames.hide();}
     seek.addEventListener('input',()=>{video.currentTime=Number(seek.value);show(video.currentTime/duration());},{signal});
     timeline.addEventListener('pointermove',event=>{
       if(event.pointerType==='touch')return;
-      const box=seek.getBoundingClientRect();if(box.width)show(Math.max(0,Math.min(1,(event.clientX-box.left)/box.width)));
+      pointerX=event.clientX;
+      if(!pointerFrame)pointerFrame=requestAnimationFrame(()=>{
+        pointerFrame=0;
+        const box=seek.getBoundingClientRect();if(box.width)show(Math.max(0,Math.min(1,(pointerX-box.left)/box.width)));
+      });
     },{signal});
     for(const type of ['pointerleave','focusout','pointercancel'])timeline.addEventListener(type,hide,{signal});
     video.addEventListener('click',toggle,{signal});
@@ -139,7 +144,7 @@
     }
     for(const type of ['loadedmetadata','durationchange','progress','timeupdate','seeked','play','pause','ended','volumechange'])video.addEventListener(type,update,{signal});
     update();
-    return {destroy(){abort.abort();bar.remove();sheet.remove();}};
+    return {destroy(){cancelAnimationFrame(pointerFrame);abort.abort();bar.remove();sheet.remove();}};
   }
 
   globalThis.KickRefinedRecordedPlayer=Object.freeze({create});
