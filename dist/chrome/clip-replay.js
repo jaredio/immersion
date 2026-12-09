@@ -1,8 +1,8 @@
 /* Chat replay follows the recorded player's media clock, including seeks. */
 (() => {
   function create({container,video,data,signal,onClose}){
-    const abort=new AbortController(),cache=new Map(),pending=new Set(),failed=new Map(),rows=new Map();
-    let disposed=false,lastItems=[],lastTime=-1,active=0,queue=[],timeline=null,lastStart=-1,lastEnd=-1;
+    const abort=new AbortController(),cache=new Map(),requests=new Map(),failed=new Map(),rows=new Map();
+    let disposed=false,lastItems=[],lastTime=-1,queue=[],timeline=null,lastStart=-1,lastEnd=-1;
     const pane=document.createElement('section');pane.className='replay';pane.setAttribute('aria-label','Chat replay');
     const header=document.createElement('div');header.className='replay-header';const heading=document.createElement('strong');heading.textContent='Chat replay';
     const close=document.createElement('button');close.type='button';close.className='replay-collapse';close.setAttribute('aria-label','Collapse chat replay');close.title='Collapse chat replay';close.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';close.addEventListener('click',onClose);
@@ -50,45 +50,58 @@
           lastItems=items;if(follow||time<lastTime)list.scrollTop=list.scrollHeight;
         }
       }
-      lastTime=time;const failure=failed.get(bucket),message=failure?.message||(pending.has(bucket)?'Loading chat replay…':lastItems.length?'':'No messages at this point.');
+      const loading=requests.has(bucket)||queue.includes(bucket);
+      lastTime=time;const failure=failed.get(bucket),message=failure?.message||(loading?'Loading chat replay…':lastItems.length?'':'No messages at this point.');
       if(status.textContent!==message)status.textContent=message;
       retry.hidden=!failure?.retryable;
     }
-    async function load(bucket){
+    async function load(bucket,controller){
       try{
         const started=new Date(data.replay.startedAt+bucket*5000).toISOString(),url=`https://web.kick.com/api/v1/chat/${data.replay.channelId}/history?start_time=${encodeURIComponent(started)}`;
-        const timeout=AbortSignal.timeout(15000),signal=AbortSignal.any([abort.signal,timeout]);
+        const timeout=AbortSignal.timeout(15000),signal=AbortSignal.any([abort.signal,controller.signal,timeout]);
         const response=await fetch(url,{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!response.ok)throw Object.assign(Error('Chat replay unavailable'),{status:response.status});
-        const body=JSON.parse(await KickRefined.readText(response,{maxBytes:2097152,signal}));if(disposed)return;
+        const body=JSON.parse(await KickRefined.readText(response,{maxBytes:2097152,signal}));
+        if(disposed||controller.signal.aborted)return;
         cache.set(bucket,KickRefinedClipTools.messages(body,data.replay,duration()));failed.delete(bucket);while(cache.size>30)cache.delete(cache.keys().next().value);
         timeline=null;lastStart=lastEnd=-1;
       }catch(error){
-        if(!disposed&&!abort.signal.aborted){
+        if(!disposed&&!controller.signal.aborted){
           failed.set(bucket,KickRefinedClipTools.replayFailure(error));
           while(failed.size>30)failed.delete(failed.keys().next().value);
         }
       }
-      finally{pending.delete(bucket);active--;if(!disposed){render();drain();}}
+      finally{
+        if(requests.get(bucket)===controller){requests.delete(bucket);render();drain();}
+      }
     }
-    function drain(){while(!disposed&&!abort.signal.aborted&&active<2&&queue.length){const bucket=queue.shift();active++;void load(bucket);}}
-    function update(){
+    function drain(){
+      while(!disposed&&requests.size<2&&queue.length){
+        const bucket=queue.shift(),controller=new AbortController();
+        requests.set(bucket,controller);void load(bucket,controller);
+      }
+    }
+    function update(event){
       if(disposed)return;const bucket=Math.floor((video.currentTime||0)/5);
       const wanted=[bucket,Math.max(0,bucket-1),bucket+1].filter((value,i,all)=>all.indexOf(value)===i&&value*5<duration());
-      // Reorder queued work around the latest position while retaining active reads.
-      for(const value of queue)pending.delete(value);
-      queue=wanted.filter(value=>!cache.has(value)&&!pending.has(value)&&!failed.has(value));
-      for(const value of queue)pending.add(value);
+      // While the user scrubs, reprioritize the queue without restarting reads.
+      if(event?.type==='seeked'){
+        for(const [value,controller]of requests){
+          if(wanted.includes(value))continue;
+          requests.delete(value);controller.abort();
+        }
+      }
+      queue=wanted.filter(value=>!cache.has(value)&&!requests.has(value)&&!failed.has(value));
       drain();render();
     }
     retry.addEventListener('click',()=>{
       for(const [bucket,failure]of failed)if(failure.retryable)failed.delete(bucket);
       update();
     },{signal:abort.signal});
-    for(const type of ['timeupdate','seeking','loadedmetadata','play','pause'])video.addEventListener(type,update,{signal:abort.signal});
+    for(const type of ['timeupdate','seeking','seeked','loadedmetadata','play','pause'])video.addEventListener(type,update,{signal:abort.signal});
     function destroy(){
       if(disposed)return;
       disposed=true;abort.abort();signal.removeEventListener('abort',destroy);
-      queue=[];lastItems=[];timeline=null;cache.clear();pending.clear();failed.clear();rows.clear();pane.remove();
+      queue=[];lastItems=[];timeline=null;cache.clear();requests.clear();failed.clear();rows.clear();pane.remove();
     }
     signal.addEventListener('abort',destroy,{once:true});
     if(signal.aborted)destroy();else update();

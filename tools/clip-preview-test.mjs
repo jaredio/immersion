@@ -501,15 +501,32 @@ try{
   const longReplay=await context.newPage(),chatBefore=recordingChatRequests.length;
   for(const file of ['shared.js','clip-tools.js','clip-replay.js'])await longReplay.addScriptTag({path:'extension/'+file});
   await longReplay.evaluate(start=>{
+    const fetchHistory=window.fetch.bind(window),startedAt=Date.parse(start);
+    window.stalledChat={started:0,aborted:0};
+    window.fetch=(url,options)=>{
+      const offset=(Date.parse(new URL(url).searchParams.get('start_time'))-startedAt)/1000;
+      if(offset<295||offset>305)return fetchHistory(url,options);
+      stalledChat.started++;
+      return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>{
+        stalledChat.aborted++;reject(options.signal.reason);
+      },{once:true}));
+    };
     const video=new EventTarget();video.currentTime=0;video.duration=7384;
-    const controller=KickRefinedClipReplay.create({container:document.body,video,data:{replay:{channelId:123,startedAt:Date.parse(start)}},signal:new AbortController().signal,onClose(){}});
-    window.seekReplay=time=>{video.currentTime=time;video.dispatchEvent(new Event('seeking'));};
+    const controller=KickRefinedClipReplay.create({container:document.body,video,data:{replay:{channelId:123,startedAt}},signal:new AbortController().signal,onClose(){}});
+    window.seekReplay=time=>{
+      video.currentTime=time;
+      video.dispatchEvent(new Event('seeking'));
+      video.dispatchEvent(new Event('seeked'));
+    };
     window.closeReplay=()=>controller.destroy();
   },recordingStart);
   const messages=longReplay.locator('.replay-messages p');
   await messages.filter({hasText:'VOD first message'}).waitFor();
+  await longReplay.evaluate(()=>seekReplay(302.5));
+  await longReplay.waitForFunction(()=>stalledChat.started===2);
   await longReplay.evaluate(()=>seekReplay(3602.5));
-  await messages.filter({hasText:'VOD message an hour in'}).waitFor();
+  await messages.filter({hasText:'VOD message an hour in'}).waitFor({timeout:5000});
+  assert.deepEqual(await longReplay.evaluate(()=>stalledChat),{started:2,aborted:2},'a distant seek cancels both stale requests and skips queued history');
   assert.equal(await messages.filter({hasText:'VOD first message'}).count(),0,'a distant seek clears old messages');
   assert.ok(recordingChatRequests.slice(chatBefore).every(offset=>[0,5,3595,3600,3605].includes(offset)),'VOD chat fetches bounded windows around the current position');
   await longReplay.evaluate(()=>closeReplay());await longReplay.close();
