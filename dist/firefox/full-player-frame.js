@@ -4,7 +4,7 @@
   const match=window.name.match(/^kick-refined-full:([a-z0-9_]{1,40})$/);
   if(window===window.top||!match||!['kick.com','www.kick.com'].includes(location.hostname)||location.pathname.replace(/\/$/,'').toLowerCase()!==`/${match[1]}`)return;
   const dialogs='dialog,[role="dialog"],[role="alertdialog"]';
-  const panel=':is(dialog[open],[role="dialog"],[role="alertdialog"]):not(#clip-creator-dialog,#clip-creator-dialog *)';
+  const panel=':is(dialog[open],[role="dialog"],[role="alertdialog"]):not(#clip-creator-dialog,#clip-creator-dialog *,[data-kr-player-settings])';
   const portal=`${dialogs},[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[data-radix-portal],[data-floating-ui-portal]`;
   const player=':is(#injected-channel-player,#video-player,video)';
   const ignored='script,style,link,meta';

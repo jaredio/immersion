@@ -16,7 +16,10 @@
       play:'m8 5 11 7-11 7z', pause:'M8 5v14M16 5v14', focus:'M3 4h18v16H3zM15 4v16', grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
       close:'m6 6 12 12M18 6 6 18', pop:'M8 3h13v13H8zM3 8v13h13v-5M8 7h13', external:'M13 5h6v6m0-6-9 9m-1-8H5v13h13v-4'
     };
-    const icon = name => `<svg class="multi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${iconPaths[name]}"/></svg>`;
+    const icon = name => {
+      const playerIcon=name==='settings'?globalThis.KickRefinedPlayerControls?.icon(name):'';
+      return playerIcon?playerIcon.replace('<svg ','<svg class="multi-icon" '):`<svg class="multi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${iconPaths[name]}"/></svg>`;
+    };
     const decorated=new WeakMap();
     function decorate(button, symbol, label, caption='') {
       const signature=`${symbol}:${label}:${caption}`;if(decorated.get(button)===signature)return;decorated.set(button,signature);globalThis.KickRefinedPerf?.count('view.iconWrites');

@@ -15,10 +15,9 @@
     .z-controls:not(:has([data-kr-unified-row])):not(:is(${nativeDialog},[role="menu"]) .z-controls){visibility:hidden!important}
     [data-kr-unified-bar]{position:fixed!important;inset:auto auto 0 0!important}
     html[data-kr-player-scaled] [data-kr-unified-bar]{width:calc(100% * var(--kr-player-scale))!important;max-width:none!important;scale:var(--kr-player-inverse)!important;transform-origin:bottom left!important}
-    html[data-kr-player-scaled] [data-radix-popper-content-wrapper]{scale:var(--kr-player-inverse);transform-origin:top left}
-    html[data-kr-viewport-locked="true"] [role="dialog"]{scale:var(--kr-player-inverse,1);transform-origin:center}
+    html[data-kr-player-scaled] [data-radix-popper-content-wrapper]:not([data-kr-settings-layer]){scale:var(--kr-player-inverse);transform-origin:top left}
+    html[data-kr-viewport-locked="true"] [role="dialog"]:not([data-kr-player-settings]){scale:var(--kr-player-inverse,1);transform-origin:center}
   `;
-  function nativeSettings(){const buttons=[...document.querySelectorAll('.z-controls button[aria-haspopup="menu"]')];const button=document.querySelector('.z-controls button[aria-label*="settings" i],.z-controls button[aria-label*="quality" i],.z-controls button:has(svg[data-ds-icon="Settings"]),.z-controls button:has(svg[data-ds-icon="Gear"])')||buttons.at(-1);button?.click();requestAnimationFrame(()=>{const menu=document.getElementById(button?.getAttribute('aria-controls'))||document.querySelector('[role="menu"][data-state="open"]'),wrapper=menu?.closest('[data-radix-popper-content-wrapper]');if(wrapper){wrapper.style.setProperty('position','fixed','important');wrapper.style.setProperty('transform','none','important');wrapper.style.setProperty('left',`${Math.max(8,innerWidth-wrapper.getBoundingClientRect().width-8)}px`,'important');wrapper.style.setProperty('top',`${Math.max(8,innerHeight-wrapper.getBoundingClientRect().height-54)}px`,'important');}});}
   window.addEventListener('pointerenter',()=>{if(session)send('kick-refined:hover',{hovered:true});});window.addEventListener('pointerleave',()=>{if(session)send('kick-refined:hover',{hovered:false});});
   function isStreamVideo(video){return video.id!=='clip-creator-player'&&!video.closest(nativeDialog);}
   function videos(){return knownVideos.filter(video=>video.isConnected!==false&&isStreamVideo(video));}
@@ -130,17 +129,17 @@
     else{
       for(const item of all)settings(item);
       if(data.action==='pause')execute('pause',all,video);
-      else if(data.action==='settings')nativeSettings();
+      else if(data.action==='settings')globalThis.KickRefinedPlayerControls?.toggleSettings(controlsRoot);
     }
     scheduleStatus();
   });
   window.addEventListener('dblclick',event=>{
-    if(!session||event.target.closest?.('button,a,input,select,textarea,[role="button"],[contenteditable="true"]'))return;
+    if(!session||event.target.closest?.('button,a,input,select,textarea,[role="button"],[contenteditable="true"],[data-kr-player-settings]'))return;
     event.preventDefault();event.stopImmediatePropagation();send('kick-refined:focus');
   },true);
   window.addEventListener('keydown',event=>{
     if(event.target?.closest?.(nativeDialog))return;
-    if(session&&event.key==='Escape'&&document.documentElement.dataset.krViewportLocked==='true'){event.preventDefault();event.stopImmediatePropagation();send('kick-refined:fullscreen',{exit:true});return;}
+    if(session&&event.key==='Escape'&&document.documentElement.dataset.krViewportLocked==='true'&&!globalThis.KickRefinedPlayerControls?.settingsOpen()){event.preventDefault();event.stopImmediatePropagation();send('kick-refined:fullscreen',{exit:true});return;}
     if(session&&!event.defaultPrevented&&!event.repeat&&event.code==='KeyF'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.shiftKey&&!event.composedPath().some(node=>node?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(node?.tagName))){event.preventDefault();event.stopImmediatePropagation();void toggleFullscreen().catch(()=>{});return;}
   },true);
   let unsubscribe=()=>{};

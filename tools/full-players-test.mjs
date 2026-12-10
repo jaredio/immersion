@@ -41,7 +41,30 @@ try{
  await context.route('https://player.kick.com/**',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><video src="${media}" loop autoplay muted></video>`}));
  const page=await context.newPage(),errors=[];page.on('pageerror',error=>{if(engine==='firefox'&&error.message==='RPMGetBoolPref is not defined'&&error.stack?.includes('chrome://global/content/aboutNetError.mjs'))return;errors.push(error.message);});await page.goto('https://kick.com/nightshift');
  if(engine==='firefox'){for(const file of ['theme.css','polish.css'])await page.addStyleTag({path:`extension/${file}`});const manifest=JSON.parse(await readFile('dist/firefox/manifest.json','utf8'));for(const file of kickIdleScripts(manifest))await page.addScriptTag({path:`extension/${file}`});}
+ await page.evaluate(()=>{
+   const bar=document.createElement('div');bar.className='z-controls bottom-0';bar.style.cssText='position:absolute;inset:auto 0 0';
+   const trigger=document.createElement('button');trigger.textContent='Quality';trigger.setAttribute('aria-haspopup','menu');
+   trigger.addEventListener('pointerdown',event=>{
+     event.preventDefault();
+     const portal=document.createElement('div');portal.dataset.radixPopperContentWrapper='';
+     portal.style.cssText='position:fixed;transform:translate(0,-200%)';
+     portal.innerHTML='<div role="menu" id="main-quality"><button>1080p</button></div>';
+     const menu=portal.firstElementChild;trigger.setAttribute('aria-controls',menu.id);
+     menu.addEventListener('keydown',event=>{if(event.key==='Escape')portal.remove();});
+     menu.firstElementChild.onclick=()=>{window.mainQuality=1080;portal.remove();};
+     document.querySelector('.stage').append(portal);
+   });
+   bar.append(trigger);document.querySelector('.stage').append(bar);
+ });
  await page.getByRole('button',{name:'Open multiview',exact:true}).click();const workspace=page.locator('#kr-multi-root');
+ const mainGear=page.locator('[data-kr-action=settings]');
+ await mainGear.waitFor();
+ await mainGear.press('Enter');
+ const mainQuality=page.locator('#main-quality[data-kr-player-settings]');
+ await mainQuality.getByRole('button',{name:'1080p'}).click();
+ assert.equal(await page.evaluate(()=>window.mainQuality),1080,'the workspace gear activates the retained player’s pointerdown trigger');
+ await mainGear.click();await mainQuality.waitFor();await mainGear.click();await mainQuality.waitFor({state:'detached'});
+ await mainGear.click();await mainQuality.waitFor();await page.mouse.click(1,1);await mainQuality.waitFor({state:'detached'});
  await workspace.getByRole('button',{name:'Manage',exact:true}).click();
  assert.equal(await workspace.getByRole('combobox',{name:'Player mode',exact:true}).inputValue(),'full','new multistreams default to Full Kick players');
  const add=async slug=>{await workspace.getByRole('combobox',{name:'Add channel to multiview',exact:true}).fill(slug);await workspace.getByRole('button',{name:'Add stream',exact:true}).click();};
@@ -256,6 +279,93 @@ try{
  await alphaTile.evaluate(tile=>{tile.style.removeProperty('height');});
  await alpha.getByRole('button',{name:'Quality',exact:true}).click();await alpha.getByRole('button',{name:'1080p',exact:true}).click();
  assert.equal(await alpha.evaluate(()=>qualitySelections),2,'quality controls still work in the side tile');
+ await alpha.evaluate(()=>{
+   const trigger=document.querySelector('[data-action=quality]');trigger.removeAttribute('data-action');trigger.setAttribute('aria-haspopup','dialog');
+   trigger.onclick=event=>{
+     const source=event.currentTarget;
+     const portal=document.createElement('div'),backdrop=document.createElement('div'),drawer=document.createElement('div');
+     backdrop.dataset.vaulOverlay='';backdrop.style.cssText='position:fixed;inset:0;z-index:30;background:#0009';
+     drawer.id='compact-quality';drawer.dataset.vaulDrawer='';drawer.setAttribute('role','dialog');drawer.setAttribute('aria-label','Quality');
+     drawer.style.cssText='position:fixed;inset:auto 0 0;min-width:460px;min-height:420px;padding:32px;font-size:32px;z-index:31;display:flex;flex-direction:column;gap:8px';
+     drawer.innerHTML=`<div class="cursor-grab rounded-full" style="flex:none;margin:16px auto 0;width:32px;height:4px;background:#8b8d94"></div>
+       <div class="no-scrollbar overflow-y-auto" style="display:flex;flex-direction:column;flex:1 1 auto;overflow-y:auto;padding-bottom:24px">
+         <div role="radiogroup" style="display:flex;flex-direction:column;gap:8px"></div>
+       </div>`;
+     const choices=drawer.querySelector('[role="radiogroup"]');
+     for(const quality of ['Auto','1080p60','720p60','480p','360p','160p']){
+       const row=document.createElement('div');row.style.display='flex';
+       const choice=document.createElement('div');choice.style.display='flex';
+       const radio=document.createElement('button');radio.id=quality;radio.setAttribute('role','radio');radio.setAttribute('aria-checked',String(quality==='Auto'));
+       const label=document.createElement('label');label.htmlFor=quality;label.textContent=quality;
+       radio.onclick=()=>{window.compactQuality=quality;portal.remove();};choice.append(radio,label);row.append(choice);choices.append(row);
+     }
+     drawer.dataset.state='open';
+     portal.addEventListener('keydown',event=>{
+       const openDrawer=portal.querySelector('[data-vaul-drawer]');
+       if(event.key!=='Escape'||openDrawer.dataset.state==='closed')return;
+       openDrawer.dataset.state='closed';setTimeout(()=>portal.remove(),220);
+     });
+     source.setAttribute('aria-controls',drawer.id);portal.append(backdrop,drawer);document.body.append(portal);
+   };
+ });
+ const sideGear=alpha.getByRole('button',{name:'Quality',exact:true}),drawer=alpha.locator('#compact-quality[data-kr-player-settings]');
+ const paneSize=workspace.getByRole('slider',{name:'Featured stream size'}),originalSize=await paneSize.inputValue();
+ await paneSize.fill('80');await sideGear.click();await drawer.waitFor();
+ const sidePlayer=await alphaTile.locator('.multi-player').boundingBox();
+ await page.mouse.move(sidePlayer.x+2,sidePlayer.y+2);
+ await drawer.evaluate(panel=>{
+   panel.addEventListener('mouseenter',()=>{
+     const bar=document.querySelector('[data-kr-unified-bar]'),source=bar.querySelector('button[aria-haspopup="dialog"]:not([data-kr-action])');
+     const replacement=document.createElement('div');replacement.className=bar.className;
+     const button=source.cloneNode(true);button.removeAttribute('data-kr-unified-source');button.onclick=source.onclick;
+     replacement.append(button);bar.replaceWith(replacement);
+     // Kick can replace the dialog's contents separately from its trigger.
+     panel.querySelector('[data-kr-settings-header]')?.remove();
+     window.qualityHoverRebuilt=true;
+   },{once:true});
+ });
+ await drawer.hover();
+ assert.equal(await alpha.evaluate(()=>window.qualityHoverRebuilt),true,'hovering the side menu exercises the native controls rebuild');
+ await sideGear.waitFor();
+ await drawer.getByRole('button',{name:'Close player settings'}).waitFor({timeout:2000});
+ assert.equal(await sideGear.getAttribute('aria-expanded'),'true','the rebuilt gear remains connected to the open menu');
+ await drawer.evaluate(panel=>{
+   const replacement=panel.cloneNode(false);
+   replacement.removeAttribute('data-kr-player-settings');replacement.removeAttribute('data-kr-settings-layer');
+   replacement.style.cssText=panel.style.cssText;
+   for(const name of ['left','bottom','width','height','font','row'])replacement.style.removeProperty(`--kr-settings-${name}`);
+   replacement.append(...panel.querySelectorAll(':scope > :not([data-kr-settings-header])'));
+   panel.replaceWith(replacement);
+ });
+ await drawer.getByRole('button',{name:'Close player settings'}).waitFor({timeout:2000});
+ const narrow=await drawer.boundingBox();
+ assert.ok(narrow.x>sidePlayer.x&&narrow.y>=sidePlayer.y&&narrow.x+narrow.width<sidePlayer.x+sidePlayer.width&&narrow.y+narrow.height<sidePlayer.y+sidePlayer.height,'the compact drawer stays inside the scaled side player');
+ assert.equal(await drawer.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(20, 20, 24)','the drawer uses Immersion’s player styling');
+ assert.equal(await drawer.locator('.cursor-grab.rounded-full').isVisible(),false,'the native decorative handle takes no space');
+ const list=drawer.locator('.overflow-y-auto');
+ const listBox=await list.boundingBox(),closeBox=await drawer.getByRole('button',{name:'Close player settings'}).boundingBox();
+ assert.ok(listBox.y-closeBox.y-closeBox.height<7,'quality options start directly below the Immersion header');
+ const secondChoice=await list.locator('label[for="1080p60"]').boundingBox();
+ assert.ok(secondChoice.y+secondChoice.height<=listBox.y+listBox.height,'a very short tile shows Auto and the next quality without scrolling');
+ assert.ok(Math.abs((await drawer.getByRole('radio',{name:'Auto',exact:true}).boundingBox()).width-14)<1,'native radio buttons stay compact in scaled panes');
+ assert.ok(await list.evaluate(node=>node.scrollHeight>node.clientHeight),'quality options scroll when the tile is short');
+ await list.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+ const lastChoice=await list.locator('label[for="160p"]').boundingBox();
+ assert.ok(lastChoice.y>=listBox.y&&lastChoice.y+lastChoice.height<=listBox.y+listBox.height,'scrolling exposes the last quality in a very short tile');
+ assert.deepEqual(await drawer.getByRole('button',{name:'Close player settings'}).boundingBox(),closeBox,'scrolling the last quality into view keeps the close button in place');
+ await list.evaluate(node=>{node.scrollTop=0;});
+ await paneSize.evaluate(input=>{input.value='45';input.dispatchEvent(new Event('input',{bubbles:true}));});
+ await alpha.waitForFunction(()=>parseFloat(document.querySelector('#compact-quality')?.style.getPropertyValue('--kr-settings-width'))>150);
+ assert.ok((await drawer.boundingBox()).width>narrow.width+8,'the open menu grows with the pane');
+ await drawer.getByRole('button',{name:'Close player settings'}).click();
+ assert.ok(await alpha.locator('#compact-quality[data-state=closed]').evaluate(node=>new Promise(resolve=>{
+   requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(node.isConnected&&getComputedStyle(node).display==='none')));
+ })),'the native exit animation cannot flash an unstyled drawer');
+ await alpha.locator('#compact-quality').waitFor({state:'detached'});
+ await sideGear.click();await drawer.getByRole('button',{name:'Close player settings'}).press('Escape');await drawer.waitFor({state:'detached'});
+ await sideGear.click();await drawer.locator('label[for="720p60"]').click();
+ assert.equal(await alpha.evaluate(()=>compactQuality),'720p60','the drawer keeps Kick’s quality actions');
+ await paneSize.fill(originalSize);
  await alpha.evaluate(()=>{const video=document.querySelector('video');video.muted=false;});await alpha.waitForFunction(()=>document.querySelector('video').muted===true);
  await beta.evaluate(()=>{document.getElementById('injected-channel-player').outerHTML=window.playerMarkup;});await beta.waitForSelector('[data-kr-full-player-root]');await beta.waitForFunction(()=>!document.querySelector('video').muted&&Math.abs(document.querySelector('video').volume-.29)<.001);
  assert.equal(await beta.locator('#page-sidebar').isVisible(),false,'isolation recovers after React replaces the player');

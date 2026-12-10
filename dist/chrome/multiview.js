@@ -223,11 +223,7 @@
     }
     function openNativeSettings(tile){
       const scope=context?.player;if(!scope)return;
-      const menus=[...scope.querySelectorAll('button[aria-haspopup="menu"]')];
-      const button=scope.querySelector('button[aria-label*="settings" i],button[aria-label*="quality" i],button:has(svg[data-ds-icon="Settings"]),button:has(svg[data-ds-icon="Gear"])')||menus.at(-1);
-      if(!button){notice('Kick player settings are not available yet.');return;}
-      button.click();
-      workspaceScope.frame(()=>{const menu=document.getElementById(button.getAttribute('aria-controls'))||document.querySelector('[role="menu"][data-state="open"]');const wrapper=menu?.closest('[data-radix-popper-content-wrapper]');if(!wrapper)return;const rect=tile.settings.getBoundingClientRect(),size=wrapper.getBoundingClientRect();style(wrapper,'position','fixed');style(wrapper,'transform','none');style(wrapper,'left',`${Math.max(8,Math.min(rect.right-size.width,innerWidth-size.width-8))}px`);style(wrapper,'top',`${Math.max(8,rect.top-size.height-8)}px`);});
+      if(!globalThis.KickRefinedPlayerControls?.toggleSettings(scope,{anchor:tile.settings}))notice('Kick player settings are not available yet.');
     }
     function effectiveMute(muted){return muted||previewMuted;}
     function command(tile,muted,{action='',force=false}={}) {
