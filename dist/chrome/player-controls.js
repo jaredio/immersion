@@ -9,9 +9,11 @@
   const settingsRows=':is([role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"],[role="radio"],[role="option"],label:has(input[type="radio"]),button:not([data-kr-settings-close],[aria-label]:has(svg)))';
   const radioLabelRow='[role="radiogroup"] > div:has(button[role="radio"] + label[for])';
   let settingsPopup=null;
-  const nativeSeekbar='[data-kr-native-timeline][class~="group/seekbar"]';
-  const seekbarOverlay=`${nativeSeekbar} > .absolute >`;
-  const thumbnail=':is([aria-hidden="true"].overflow-hidden,img.object-none)';
+  const seekbar='[class~="group/seekbar"]';
+  const nativeSeekbar=`:is([data-kr-native-timeline]${seekbar},[data-kr-native-timeline] ${seekbar})`;
+  const seekbarOverlay=`${nativeSeekbar} > .absolute:has(> .tabular-nums)`;
+  const thumbnail='[aria-hidden="true"].overflow-hidden';
+  const storyboard=`.absolute:has(> ${thumbnail})`;
   function updateClock(state){
     const time=globalThis.KickRefinedStreamClock?.format(state.options.getState().startedAt)||'';
     if(state.elapsed.textContent!==time){state.elapsed.textContent=time;globalThis.KickRefinedPerf?.count('controls.clockUpdates');}
@@ -35,11 +37,10 @@
 
   function positionSeekPreview(event){
     const timeline=event.target.closest?.(nativeSeekbar);
-    if(timeline?.parentElement!==event.currentTarget)return;
+    if(timeline?.closest('[data-kr-unified-bar]')!==event.currentTarget)return;
     const {left,width}=timeline.getBoundingClientRect();
     if(!width)return;
-    // The cursor is in viewport pixels. Use its fraction of the displayed track
-    // to position the native overlays in the control bar's layout coordinates.
+    // Normalize the cursor in painted coordinates, then position the preview in track units.
     const fraction=Math.min(1,Math.max(0,(event.clientX-left)/width));
     const spriteScale=String(Math.min(1,timeline.clientWidth*.12/101));
     const style=event.currentTarget.style;
@@ -57,15 +58,26 @@
     [data-kr-unified-source]{display:none!important}
     [data-kr-unified-player] .z-controls:not(.bottom-0):not(:has(.z-controls.bottom-0)){display:none!important}
     [data-kr-unified-bar]>[data-kr-native-timeline]{position:relative!important;inset:auto!important;box-sizing:border-box!important;width:100%!important;max-width:100%!important;flex:none!important}
-    ${seekbarOverlay} :is(.tabular-nums,${thumbnail}){
-      top:auto!important;left:0!important;pointer-events:none!important;transform-origin:bottom left;
-      transform:translateX(clamp(0px,calc(var(--kr-seek-hover,0cqw) - 50% * var(--kr-seek-scale,1)),calc(100cqw - 100% * var(--kr-seek-scale,1)))) scale(var(--kr-seek-scale,1))!important
+    ${nativeSeekbar}{container-type:inline-size!important}
+    ${seekbarOverlay}{
+      --kr-seek-preview-height:min(101px,12cqw);
+      position:absolute!important;inset:auto auto calc(100% - 4px) 0!important;
+      width:max-content!important;max-width:100%!important;display:grid!important;justify-items:center;
+      pointer-events:none!important;
+      transform:translateX(clamp(0px,calc(var(--kr-seek-hover,0cqw) - 50%),calc(100cqw - 100%)))!important;
     }
-    ${seekbarOverlay} .tabular-nums{bottom:4px!important;padding:2px 4px!important;line-height:14px!important}
-    ${seekbarOverlay} ${thumbnail}{bottom:24px!important}
-    ${seekbarOverlay} [aria-hidden="true"].overflow-hidden{height:min(101px,12cqw)!important;max-width:100cqw!important}
-    /* Keep the sprite's crop and object-position intact while shrinking its painted size. */
-    ${seekbarOverlay} img.object-none{width:180px!important;height:101px!important;--kr-seek-scale:var(--kr-seek-sprite-scale,1)}
+    ${seekbarOverlay} > :is(.tabular-nums,${thumbnail},${storyboard},img.object-none){
+      position:relative!important;inset:auto!important;transform:none!important;grid-column:1;
+    }
+    ${seekbarOverlay} > .tabular-nums{
+      grid-row:2;padding:2px 5px!important;font:600 clamp(10px,3.4cqw,12px)/14px system-ui,sans-serif!important;
+      font-variant-numeric:tabular-nums!important;white-space:nowrap;background:#141418ed!important;color:#eaeaf1!important;border-radius:5px;
+    }
+    ${seekbarOverlay} > :is(${thumbnail},${storyboard},img.object-none){grid-row:1;margin-block-end:4px!important}
+    ${seekbarOverlay} > :is(${thumbnail},${storyboard}){height:var(--kr-seek-preview-height)!important;max-height:none!important;max-width:100cqw!important}
+    ${seekbarOverlay} > ${storyboard} > ${thumbnail}{position:relative!important;inset:auto!important;transform:none!important;height:100%!important}
+    /* Zoom shrinks the legacy sprite's layout box and keeps its native pixel crop. */
+    ${seekbarOverlay} > img.object-none{width:180px!important;height:101px!important;zoom:var(--kr-seek-sprite-scale,1)}
     [data-kr-unified-bar] [data-kr-unified-row]{display:flex!important;align-items:center!important;gap:8px!important;width:100%!important;min-height:28px!important;flex:none!important;color:#dcdce7;font:11px/1 system-ui;box-sizing:border-box}
     [data-kr-unified-bar] [data-kr-unified-row] button{display:inline-flex!important;align-items:center!important;justify-content:center!important;box-sizing:border-box!important;flex:0 0 auto!important;width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;margin:0!important;padding:5px!important;border:1px solid #ffffff12!important;border-radius:7px!important;background:#ffffff05!important;color:#dcdce7!important;font:11px/1 system-ui!important;cursor:pointer}
     [data-kr-unified-row] button:hover{color:var(--kr-player-accent,var(--kr-accent,#b0ff8c))!important;background:#ffffff12!important}

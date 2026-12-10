@@ -7,6 +7,39 @@ import path from 'node:path';
 const root=process.cwd(),engine=process.env.KR_ENGINE||'chromium';
 const media=`data:audio/wav;base64,${(await readFile('tests/silence.wav')).toString('base64')}`;
 const fixture=(await readFile('tests/fixture.html','utf8')).replace('</body>',`<script>${await readFile('tests/design-fixture.js','utf8')}</script></body>`);
+function installSeekPreview(wrapped){
+ const bar=document.querySelector('.z-controls.bottom-0');
+ const input=bar.querySelector('[aria-label="Playback timeline"]')||document.createElement('input');
+ input.type='range';input.setAttribute('aria-label','Playback timeline');
+ const seekbar=document.createElement('div');seekbar.className='group/seekbar';seekbar.style.height='20px';
+ seekbar.innerHTML=`<div class="absolute" style="position:absolute;top:10px;width:100%;pointer-events:none">
+   <span class="tabular-nums" style="position:absolute;top:-40px;font-size:18px">-04:06:14</span>
+   <div class="absolute" style="position:absolute;inset:-150px 0 auto;height:101px">
+     <div data-storyboard-frame aria-hidden="true" class="overflow-hidden" style="position:absolute;inset:0 auto auto 0;height:100%;overflow:hidden;border:1px solid white">
+       <div style="height:100%;aspect-ratio:16/9"><div style="position:relative;height:100%;overflow:hidden;aspect-ratio:16/9">
+         <img alt="" style="position:absolute;width:400%;height:auto;left:-200%;top:-100%" />
+       </div></div>
+     </div>
+   </div>
+   <div data-legacy-frame aria-hidden="true" class="overflow-hidden" hidden style="position:absolute;top:-150px;height:101px"><div style="height:100%;aspect-ratio:16/9"></div></div>
+   <img class="object-none" alt="" hidden style="position:absolute;top:-150px;width:180px;height:101px;object-fit:none;object-position:-180px -101px">
+ </div>`;
+ if(wrapped){
+   const host=document.createElement('div');host.append(seekbar);bar.prepend(host);
+   seekbar.style.cssText+=';position:relative;width:calc(100% - 24px);margin-inline:12px';
+ }else bar.prepend(seekbar);
+ input.style.cssText='inset:0;width:100%;height:20px;margin:0';
+ seekbar.append(input);
+ seekbar.addEventListener('pointermove',event=>{
+   const {left,width}=seekbar.getBoundingClientRect(),overlay=seekbar.firstElementChild;
+   const storyboard=overlay.querySelector('[data-storyboard-frame]');
+   for(const item of [overlay.firstElementChild,storyboard,overlay.querySelector('[data-legacy-frame]'),overlay.querySelector('.object-none')]){
+     if(!item)continue;
+     const x=Math.max(0,Math.min(width-item.offsetWidth,event.clientX-left-item.offsetWidth/2));
+     item.style.transform=`translateX(${x}px)`;
+   }
+ });
+}
 const fullFixture=slug=>`<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#202027;color:white;font:14px system-ui}nav{height:70px}main{margin-left:200px}.channel-player{position:relative;height:400px}.video-shell{height:100%;position:relative}.video-shell video{width:100%;height:100%;background:#202832}.z-controls{position:absolute;bottom:0;left:0;width:100%;display:flex;gap:6px;align-items:center;padding:8px}button{color:white;background:#333;cursor:pointer}.z-controls{box-sizing:border-box}.z-controls input[aria-label="Native volume"]{min-width:20px;width:40px;flex:1}.z-controls input[aria-label="Playback timeline"]{position:absolute;left:8px;bottom:100%;width:calc(100% - 16px)}aside{position:fixed;right:0;top:0}#clip-dialog{position:fixed;right:10px;top:20px;background:#222;z-index:30}</style></head><body><nav id="page-nav">Full Kick navigation</nav><div id="application"><aside id="page-sidebar">Sidebar</aside><main><div id="injected-channel-player" class="channel-player"><div class="video-shell"><video id="video-player" src="${media}" loop autoplay muted playsinline></video><div class="z-controls bottom-0"><button data-action="pause">Pause</button><input aria-label="Native volume" type="range" min="0" max="100" value="100"><input aria-label="Playback timeline" type="range" min="0" max="100" value="0"><button data-action="quality" aria-label="Quality" aria-haspopup="menu">Quality</button><button data-action="clip">Clip</button></div></div></div><section id="channel-content"><h1>${slug}</h1>Channel details</section></main><aside id="channel-chatroom"><header>Chat</header><div id="chatroom-messages">Hidden native chat</div></aside></div><script>
  window.playerMarkup=document.querySelector('#injected-channel-player').outerHTML;window.qualitySelections=0;
  document.addEventListener('click',event=>{const action=event.target.dataset.action,video=document.querySelector('video');if(action==='pause'){video.paused?video.play():video.pause();}if(action==='quality'){const portal=document.createElement('div');portal.setAttribute('data-radix-popper-content-wrapper','');portal.id='quality-portal';portal.style.cssText='position:fixed;right:12px;top:25px;z-index:30;background:#24242c;padding:12px';portal.innerHTML='<div role="menu"><button data-action="1080p">1080p</button></div>';document.body.append(portal);}if(action==='1080p'){qualitySelections++;document.getElementById('quality-portal').remove();}if(action==='clip'){const dialog=document.createElement('div');dialog.id='clip-dialog';dialog.setAttribute('role','dialog');dialog.textContent='Native clip dialog';document.body.append(dialog);}});
@@ -145,43 +178,32 @@ try{
      await addField.clear();
    }finally{await cdp.send('Browser.resetPermissions');await cdp.detach();}
  }
- await alpha.evaluate(()=>{
-   const input=document.querySelector('[aria-label="Playback timeline"]'),seekbar=document.createElement('div');
-   seekbar.className='group/seekbar';
-   seekbar.style.height='20px';
-   seekbar.innerHTML=`<div class="absolute" style="position:absolute;top:10px;width:100%;pointer-events:none">
-     <span class="tabular-nums" style="position:absolute;top:-40px">-1:10</span>
-     <div aria-hidden="true" class="overflow-hidden" style="position:absolute;top:-150px;height:101px;visibility:hidden"><div style="height:100%;aspect-ratio:16/9"></div></div>
-     <img class="object-none" alt="" hidden style="position:absolute;top:-150px;width:180px;height:101px;object-fit:none;object-position:-180px -101px">
-   </div>`;
-   input.style.cssText='inset:0;width:100%;height:20px;margin:0';
-   input.before(seekbar);seekbar.append(input);
-   seekbar.addEventListener('pointermove',event=>{
-     const {left,width}=seekbar.getBoundingClientRect();
-     for(const overlay of seekbar.firstElementChild.children){
-       const x=Math.max(0,Math.min(width-overlay.offsetWidth,event.clientX-left-overlay.offsetWidth/2));
-       overlay.style.transform=`translateX(${x}px)`;
-       overlay.style.visibility='visible';
-     }
-   });
- });
+ await page.evaluate(installSeekPreview,true);
+ await alpha.evaluate(installSeekPreview,false);
  const seekbar=alpha.locator('[data-kr-native-timeline][class~="group/seekbar"]');
- const verifySeekPreview=async thumbnail=>{
-   await seekbar.scrollIntoViewIfNeeded();
-   const track=await seekbar.boundingBox(),preview=seekbar.locator(thumbnail),time=seekbar.locator('.tabular-nums');
+ const verifySeekPreview=async (thumbnail='[data-storyboard-frame]',timeline=seekbar)=>{
+   await timeline.scrollIntoViewIfNeeded();
+   const track=await timeline.boundingBox(),preview=timeline.locator(thumbnail),time=timeline.locator('.tabular-nums');
+   assert.ok(await time.evaluate(node=>parseFloat(getComputedStyle(node).fontSize)<=12),'the timestamp uses the workspace control scale');
    for(const fraction of [.02,.43,.98]){
      const x=track.x+track.width*fraction;
      await page.mouse.move(x,track.y+track.height/2);
      const box=await preview.boundingBox(),label=await time.boundingBox();
      assert.ok(box.width<=Math.min(182,track.width*.24),`thumbnail fits the tile (${box.width} of ${track.width})`);
-     for(const overlay of [box,label]){
-       const left=Math.max(track.x,Math.min(track.x+track.width-overlay.width,x-overlay.width/2));
-       assert.ok(Math.abs(overlay.x-left)<2,`timeline overlay follows the mouse and stays inside the track at ${fraction}`);
-     }
-     assert.ok(box.y+box.height<label.y&&label.y+label.height<track.y+track.height,'thumbnail and timestamp stack above the timeline');
+     assert.ok(box.width>20&&label.width>20,'both preview elements have visible dimensions');
+     const half=Math.max(box.width,label.width)/2;
+     const center=Math.max(track.x+half,Math.min(track.x+track.width-half,x));
+     for(const overlay of [box,label])assert.ok(Math.abs(overlay.x+overlay.width/2-center)<2,`the thumbnail and timestamp share an anchor at ${fraction}`);
+     const gap=label.y-box.y-box.height;
+     assert.ok(gap>0&&gap<7&&label.y+label.height<track.y+track.height,'thumbnail and timestamp stack just above the timeline');
+     assert.ok(await preview.evaluate(node=>{
+       const player=node.closest('[data-kr-full-player-root],[data-kr-native-player]');
+       return node.getBoundingClientRect().top>=player.getBoundingClientRect().top-1;
+     }),'the thumbnail stays below the top of the player');
    }
  };
- await verifySeekPreview('.overflow-hidden');
+ await verifySeekPreview();
+ await verifySeekPreview('[data-storyboard-frame]',page.locator('[data-kr-native-timeline] [class~="group/seekbar"]'));
  const betaBar=beta.locator('.z-controls.bottom-0'),betaFallback=betaTile.locator('.multi-tile-controls');
  await betaFallback.waitFor({state:'hidden'});
  await beta.evaluate(()=>{
@@ -219,11 +241,21 @@ try{
  await alpha.getByRole('button',{name:'Focus stream',exact:true}).click();await alpha.waitForFunction(()=>!document.querySelector('video').muted);assert.equal(await beta.locator('video').evaluate(video=>video.muted),true);
  assert.equal(await workspace.getByRole('slider',{name:'Featured stream size'}).isVisible(),true);
  await verifyControlSize(true);
- await verifySeekPreview('.overflow-hidden');
+ await verifySeekPreview();
  const volume=alpha.getByRole('slider',{name:'Volume',exact:true});await volume.dispatchEvent('pointerdown');await volume.fill('29');await beta.getByRole('button',{name:'Focus stream',exact:true}).click();
  await beta.waitForFunction(()=>!document.querySelector('video').muted&&Math.abs(document.querySelector('video').volume-.29)<.001);assert.equal(await alpha.locator('video').evaluate(video=>video.muted),true,'focus mutes the previous full player');
  await verifyControlSize(false);
- await verifySeekPreview('.overflow-hidden');
+ await verifySeekPreview();
+ assert.equal(await seekbar.locator('[data-storyboard-frame] img').evaluate(node=>[node.style.width,node.style.left,node.style.top].join(' ')),'400% -200% -100%','the storyboard keeps its native crop offsets');
+ const featureSize=workspace.getByRole('slider',{name:'Featured stream size'}),defaultSize=await featureSize.inputValue();
+ await featureSize.fill('80');
+ await alpha.waitForFunction(()=>{
+   const track=document.querySelector('[data-kr-native-timeline][class~="group/seekbar"]');
+   const scale=Number(document.documentElement.style.getPropertyValue('--kr-player-scale'))||1;
+   return track?.getBoundingClientRect().width*scale<220;
+ });
+ await verifySeekPreview();
+ await featureSize.fill(defaultSize);
  await alpha.evaluate(()=>{
    const portal=document.createElement('div');portal.dataset.radixPortal='';
    const backdrop=document.createElement('div');backdrop.className='fixed inset-0';backdrop.id='reward-backdrop';backdrop.style.cssText='position:fixed;inset:0;z-index:29;background:#000';
@@ -255,7 +287,10 @@ try{
  await checkDialogBounds(eventPanel);
  await eventPanel.getByRole('button',{name:'Close event'}).click();
  await eventPanel.waitFor({state:'hidden'});
- await seekbar.locator('.overflow-hidden').evaluate(node=>{node.hidden=true;node.nextElementSibling.hidden=false;});
+ await seekbar.locator('[data-storyboard-frame]').evaluate(node=>node.parentElement.remove());
+ await seekbar.locator('[data-legacy-frame]').evaluate(node=>{node.hidden=false;});
+ await verifySeekPreview('[data-legacy-frame]');
+ await seekbar.locator('[data-legacy-frame]').evaluate(node=>{node.hidden=true;node.nextElementSibling.hidden=false;});
  await verifySeekPreview('.object-none');
  assert.equal(await seekbar.locator('.object-none').evaluate(node=>getComputedStyle(node).objectPosition),'-180px -101px','shrinking a sprite preview preserves its native crop');
  const muteAll=toolbar.getByRole('button',{name:'Mute all',exact:true}),mixAudio=toolbar.getByRole('button',{name:'Mix audio',exact:true});
