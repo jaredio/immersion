@@ -26,13 +26,13 @@
     function discardClips(){for(const [key,tile]of clipTiles){tile.scope.dispose();audio.delete(key);}clipTiles.clear();clipFocus='';clipReturn=null;retainedChat='';}
     let nativeStatusFrame=0,listeningVolume=1,savedVolume=false;
     const hiddenInfo=new Map();let mainMarker=null,resizing=null,resizeOwner=divider,resizeGrid=null;
-    const nativeOverlaySelector='#user-identity,[role="dialog"],[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[data-radix-portal],[data-floating-ui-portal]';
+    const nativeOverlaySelector='#user-identity,[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[data-radix-portal],[data-floating-ui-portal]';
     const metadata=KickRefinedMultiMetadata.create({
       support,isWanted:slug=>active&&state.channels.includes(slug),
       onChannel:slug=>{if(active&&state.channels.includes(slug)&&!metadataFrame)metadataFrame=workspaceScope.frame(()=>{metadataFrame=0;render();});},
       onPanels:slug=>{if(active&&channelDirectory.expanded===slug)channelDirectory.render();}
     });
-    const channelDirectory=KickRefinedMultiDirectory.create({scope:lifetime,getState:()=>state,getCatalog:()=>catalog,getContext:()=>context,channelPanel,metadata,directory,shadow,$,onKeydown,onWatchProfileVideo,onPreviewProfileClip,onPopoutProfileMedia,onDragProfileMedia,onPosition:schedulePosition});
+    const channelDirectory=KickRefinedMultiDirectory.create({scope:lifetime,getState:()=>state,getCatalog:()=>catalog,getContext:()=>context,getPlayer:slug=>tiles.get(slug)?.player,channelPanel,metadata,directory,shadow,$,onKeydown,onWatchProfileVideo,onPreviewProfileClip,onPopoutProfileMedia,onDragProfileMedia,onPosition:schedulePosition});
     const startup=KickRefinedMultiStartup.create();
     const sessionStore=KickRefinedMultiSession.create({onError:()=>{if(!destroyed)notice('Could not save this workspace.');},onSessions:next=>{sessions=next;if(active&&!destroyed)render();}});
     const playerBus=KickRefinedMultiPlayerBus.create({

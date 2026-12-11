@@ -44,6 +44,34 @@ const fullFixture=slug=>`<!doctype html><html><head><meta charset="utf-8"><style
  window.playerMarkup=document.querySelector('#injected-channel-player').outerHTML;window.qualitySelections=0;
  document.addEventListener('click',event=>{const action=event.target.dataset.action,video=document.querySelector('video');if(action==='pause'){video.paused?video.play():video.pause();}if(action==='quality'){const portal=document.createElement('div');portal.setAttribute('data-radix-popper-content-wrapper','');portal.id='quality-portal';portal.style.cssText='position:fixed;right:12px;top:25px;z-index:30;background:#24242c;padding:12px';portal.innerHTML='<div role="menu"><button data-action="1080p">1080p</button></div>';document.body.append(portal);}if(action==='1080p'){qualitySelections++;document.getElementById('quality-portal').remove();}if(action==='clip'){const dialog=document.createElement('div');dialog.id='clip-dialog';dialog.setAttribute('role','dialog');dialog.textContent='Native clip dialog';document.body.append(dialog);}});
  document.addEventListener('input',event=>{const video=document.querySelector('video');if(event.target.getAttribute('aria-label')==='Native volume'){video.volume=Number(event.target.value)/100;video.muted=false;}if(event.target.getAttribute('aria-label')==='Playback timeline')video.currentTime=video.duration*Number(event.target.value)/100;});
+ window.followChanges=[];
+ function renderFollow(following){
+   const button=document.createElement('button');button.dataset.testid='follow-button';
+   button.setAttribute('aria-label',following?'Siguiendo':'Follow');
+   button.innerHTML='<svg data-ds-icon="'+(following?'HeartFilled':'HeartOutline')+'"></svg>';
+   button.onclick=()=>{
+     if(!following){
+       button.disabled=true;
+       setTimeout(()=>{followChanges.push(true);renderFollow(true);},50);
+       return;
+     }
+     const backdrop=document.createElement('div'),confirm=document.createElement('div');
+     backdrop.className='fixed inset-0 z-alert-dialog';backdrop.dataset.modalWindow='1';
+     backdrop.style.cssText='position:fixed;inset:0;z-index:49;background:#0009';
+     confirm.className='z-alert-dialog';confirm.dataset.modalWindow='1';confirm.dataset.nosnippet='';
+     confirm.setAttribute('role','alertdialog');confirm.setAttribute('aria-labelledby','unfollow-title');
+     confirm.style.cssText='display:grid;gap:16px;padding:24px;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:50;background:#222';
+     confirm.innerHTML='<div><h2 id="unfollow-title" style="margin:0">Unfollow ${slug}<div><button aria-label="Close">×</button></div></h2><span>Are you sure you want to unfollow ${slug}?</span></div><div style="display:flex;flex-direction:column-reverse;gap:8px"><button style="height:40px;background:#383b40">Cancel</button><button class="bg-critical-bg-default" style="height:40px;background:#ea0044">Unfollow</button></div>';
+     const [close,cancel,unfollow]=confirm.querySelectorAll('button');
+     const dismiss=()=>{confirm.remove();backdrop.remove();};
+     close.onclick=cancel.onclick=dismiss;
+     unfollow.onclick=()=>{followChanges.push(false);renderFollow(false);dismiss();};
+     document.body.append(backdrop,confirm);
+   };
+   const header=document.getElementById('channel-content'),previous=header.querySelector('[data-testid="follow-button"]');
+   if(previous)previous.replaceWith(button);else header.append(button);
+ }
+ renderFollow(${slug==='alpha'});
  </script></body></html>`;
 let browser,context;
 if(engine==='chromium'){
@@ -114,7 +142,7 @@ try{
  await workspace.locator('.multi-player-loading:visible').waitFor({state:'detached'}).catch(()=>{});
  for(const slug of ['alpha','beta']){
   const frame=frameFor(slug);assert.ok(frame,`${slug} uses the full channel page`);
-  if(engine==='firefox'){await frame.waitForSelector('video',{state:'attached'});for(const file of ['stream-clock.js','performance.js','player-dom.js','full-player-frame.js','player-controls.js','player-frame.js'])await frame.addScriptTag({path:`extension/${file}`});}
+  if(engine==='firefox'){await frame.waitForSelector('video',{state:'attached'});await frame.addStyleTag({path:'extension/polish.css'});for(const file of ['stream-clock.js','performance.js','player-dom.js','full-player-frame.js','player-controls.js','player-frame.js'])await frame.addScriptTag({path:`extension/${file}`});}
   await frame.waitForSelector('[data-kr-full-player-root]');await frame.waitForFunction(()=>document.querySelector('video')?.readyState>=2);
   await frame.waitForFunction(()=>document.querySelector('[data-kr-elapsed]')?.textContent?.startsWith('3:'));assert.match(await frame.locator('[data-kr-elapsed]').textContent(),/^3:\d{2}:\d{2}$/,'new players show total broadcast uptime');
   assert.equal(await frame.locator('#kr-root,#kr-multi-root').count(),0,'full frames do not recursively create Immersion workspaces');
@@ -242,8 +270,34 @@ try{
  assert.equal(await workspace.getByRole('slider',{name:'Featured stream size'}).isVisible(),true);
  await verifyControlSize(true);
  await verifySeekPreview();
+ const focusFollow=slug=>workspace.locator(`.multi-channel-card[data-channel="${slug}"] .channel-action[data-kind="follow"]`);
+ const alphaFollow=focusFollow('alpha');
+ await workspace.locator('.multi-channel-card[data-channel="alpha"] .channel-action[data-kind="follow"][aria-pressed="true"]').waitFor({timeout:3000});
+ await alphaFollow.hover();assert.equal(await alphaFollow.locator('.channel-unfollow-icon').isVisible(),true,'a followed secondary stream shows the broken heart on hover');
+ const currentURL=page.url(),openPages=context.pages().length;
+ const alphaConfirm=alpha.getByRole('alertdialog',{name:'Unfollow alpha'});
+ await alphaFollow.click();
+ assert.equal(await alphaConfirm.evaluate(dialog=>dialog.offsetWidth),320,'featured confirmation uses the dialog width cap');
+ const confirmationPalette=await alphaConfirm.evaluate(dialog=>{
+   const [close,cancel,unfollow]=dialog.querySelectorAll('button');
+   return [dialog,dialog.querySelector('h2'),close,cancel,unfollow].map(node=>getComputedStyle(node).backgroundColor);
+ });
+ assert.deepEqual(confirmationPalette,['rgb(20, 20, 24)','rgb(24, 24, 30)','rgba(255, 255, 255, 0.02)','rgba(255, 255, 255, 0.02)','rgba(255, 147, 158, 0.075)'],'confirmation uses Immersion surfaces and the muted destructive action');
+ await mkdir('artifacts',{recursive:true});
+ await alphaConfirm.screenshot({path:`artifacts/${engine}-unfollow-confirmation.png`});
+ await alphaConfirm.getByRole('button',{name:'Cancel'}).click();
+ assert.deepEqual(await alpha.evaluate(()=>followChanges),[],'cancel leaves the followed state unchanged');
+ await alphaFollow.click();
+ await alphaConfirm.getByRole('button',{name:'Unfollow',exact:true}).click();
+ await workspace.locator('.multi-channel-card[data-channel="alpha"] .channel-action[data-kind="follow"][aria-pressed="false"]').waitFor();
+ assert.deepEqual(await alpha.evaluate(()=>followChanges),[false],'unfollow uses the full player’s native confirmation');
+ await alphaFollow.click();
+ await workspace.locator('.multi-channel-card[data-channel="alpha"] .channel-action[data-kind="follow"][aria-pressed="true"]').waitFor();
+ assert.deepEqual(await alpha.evaluate(()=>followChanges),[false,true],'follow mirrors Kick’s asynchronously replaced button');
+ assert.equal(page.url(),currentURL);assert.equal(context.pages().length,openPages,'follow and unfollow leave the workspace in place');
  const volume=alpha.getByRole('slider',{name:'Volume',exact:true});await volume.dispatchEvent('pointerdown');await volume.fill('29');await beta.getByRole('button',{name:'Focus stream',exact:true}).click();
  await beta.waitForFunction(()=>!document.querySelector('video').muted&&Math.abs(document.querySelector('video').volume-.29)<.001);assert.equal(await alpha.locator('video').evaluate(video=>video.muted),true,'focus mutes the previous full player');
+ assert.equal(await focusFollow('beta').getAttribute('aria-pressed'),'false','changing focus uses the selected channel’s follow state');
  await verifyControlSize(false);
  await verifySeekPreview();
  assert.equal(await seekbar.locator('[data-storyboard-frame] img').evaluate(node=>[node.style.width,node.style.left,node.style.top].join(' ')),'400% -200% -100%','the storyboard keeps its native crop offsets');
@@ -255,6 +309,18 @@ try{
    return track?.getBoundingClientRect().width*scale<220;
  });
  await verifySeekPreview();
+ await alpha.locator('#channel-content [data-testid="follow-button"]').evaluate(node=>node.click());
+ await alphaConfirm.waitFor();
+ const smallConfirmation=await alphaConfirm.evaluate(dialog=>{
+   const bounds=dialog.getBoundingClientRect();
+   const actions=[...dialog.lastElementChild.children].map(button=>button.getBoundingClientRect());
+   return bounds.top>=0&&bounds.bottom<=innerHeight&&bounds.left>=0&&bounds.right<=innerWidth&&
+     actions.every(button=>button.top>=bounds.top&&button.bottom<=bounds.bottom&&button.left>=bounds.left&&button.right<=bounds.right);
+ });
+ assert.ok(smallConfirmation,'Cancel and Unfollow are both within the visible dialog on a narrow side tile');
+ await alphaConfirm.screenshot({path:`artifacts/${engine}-unfollow-confirmation-narrow.png`});
+ await alphaConfirm.getByRole('button',{name:'Cancel'}).click();
+ assert.deepEqual(await alpha.evaluate(()=>followChanges),[false,true],'canceling in a small tile preserves the follow');
  await alpha.evaluate(()=>{
    const portal=document.createElement('div');portal.dataset.radixPortal='';
    const backdrop=document.createElement('div');backdrop.className='fixed inset-0';backdrop.id='reward-backdrop';backdrop.style.cssText='position:fixed;inset:0;z-index:29;background:#000';
@@ -485,6 +551,9 @@ try{
  await workspace.getByRole('checkbox',{name:'Unload offscreen muted streams'}).uncheck();
  await mkdir('artifacts',{recursive:true});await workspace.screenshot({path:`artifacts/${engine}-full-players.png`});
  await workspace.getByRole('combobox',{name:'Player mode',exact:true}).selectOption('embed');assert.equal(page.frames().some(frame=>frame.url().includes('immersion-frame=full')),false,'switching modes disposes full player pages');
+ await workspace.getByRole('group',{name:'Switch stream details'}).getByRole('button',{name:'beta',exact:true}).click();
+ assert.ok(await focusFollow('beta').isDisabled(),'the standard embed never falls back to navigating the channel page');
+ assert.equal(await focusFollow('beta').getAttribute('aria-pressed'),null,'an embed does not guess the viewer’s follow state');
  await workspace.getByRole('button',{name:'Use full player for beta',exact:true}).click();
  await workspace.locator('iframe[name="kick-refined-full:beta"]').contentFrame().locator('video').waitFor({state:'attached'});
  assert.ok(page.frames().some(frame=>frame.url().includes('/beta?immersion-frame=full')),'a pane can choose full mode while the workspace uses embeds');

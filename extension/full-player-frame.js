@@ -4,12 +4,13 @@
   const match=window.name.match(/^kick-refined-full:([a-z0-9_]{1,40})$/);
   if(window===window.top||!match||!['kick.com','www.kick.com'].includes(location.hostname)||location.pathname.replace(/\/$/,'').toLowerCase()!==`/${match[1]}`)return;
   const dialogs='dialog,[role="dialog"],[role="alertdialog"]';
-  const panel=':is(dialog[open],[role="dialog"],[role="alertdialog"]):not(#clip-creator-dialog,#clip-creator-dialog *,[data-kr-player-settings])';
+  const panel=':is(dialog[open],[role="dialog"],[role="alertdialog"]):not(:where(#clip-creator-dialog,#clip-creator-dialog *,[data-kr-player-settings]))';
+  const confirmation='html[data-kr-full-player] [role="alertdialog"].z-alert-dialog[data-nosnippet]';
   const carousel='section[aria-roledescription]';
   const rewards=`html[data-kr-full-player] ${panel}:has(${carousel} > [data-carousel-slide])`;
   const rewardsHeader=`${rewards} > div:has(> h2)`;
   const rewardsBody=`${rewards} > div:has(${carousel} > [data-carousel-slide])`;
-  const portal=`${dialogs},[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[data-radix-portal],[data-floating-ui-portal]`;
+  const portal=`${dialogs},[data-modal-window].z-alert-dialog,[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[data-radix-portal],[data-floating-ui-portal]`;
   const player=':is(#injected-channel-player,#video-player,video)';
   const ignored='script,style,link,meta';
   const style=document.createElement('style');
@@ -34,6 +35,10 @@
     html[data-kr-full-player] ${panel}::backdrop,
     html[data-kr-full-player] :is([data-vaul-overlay],[data-dialog-overlay],[class~="fixed"][class~="inset-0"]):has(+ ${panel}){
       background:#09090b30!important;backdrop-filter:none!important;
+    }
+    ${confirmation}{
+      width:min(320px,calc(88dvw * var(--kr-player-scale,1)))!important;
+      max-height:calc(90dvh * var(--kr-player-scale,1))!important;overflow:hidden!important;
     }
     ${rewards}{
       /* Measure the dialog in the tile's painted pixels, like the player controls. */

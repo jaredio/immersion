@@ -48,7 +48,39 @@ try{
  const callsBeforeMulti=await page.evaluate(()=>nativeActions.length);await page.getByRole('button',{name:'Open multiview',exact:true}).click();const multi=page.locator('#kr-multi-root');await multi.locator('.channel-panel').waitFor();assert.equal(await single.isVisible(),false);await multi.locator('.channel-action[data-kind=follow]').hover();assert.equal(await multi.locator('.channel-unfollow-icon').isVisible(),true,'multistream preserves the followed hover state');await check(multi);await multi.locator('.channel-action[data-kind=follow]').hover();assert.equal(await multi.locator('.channel-unfollow-icon').isVisible(),false,'unfollowed channels retain the normal heart');assert.deepEqual(await page.evaluate(start=>nativeActions.slice(start),callsBeforeMulti),['notifications','follow','gift','subscribe','share','report']);
  await multi.getByRole('button',{name:'Channel details for cuffem',exact:true}).click();await multi.locator('.profile-panel li').first().waitFor();await multi.locator('.channel-panel').screenshot({path:`artifacts/${engine}-channel-workspace.png`});
  await page.evaluate(()=>{document.querySelector('#channel-content [data-testid="livestream-title"]').textContent='Updated title';document.querySelector('#channel-content [data-testid="viewer-count"]').textContent='12,345 watching';});await multi.locator('.channel-title').filter({hasText:'Updated title'}).waitFor();assert.equal(await multi.locator('.channel-viewers').textContent(),'12,345 watching');
+ await page.evaluate(()=>{
+   const source=document.querySelector('[data-native-action="follow"]');
+   source.setAttribute('aria-pressed','true');
+   source.addEventListener('click',event=>{
+     if(source.getAttribute('aria-pressed')!=='true')return;
+     event.stopImmediatePropagation();
+     const dialog=document.createElement('div');
+     dialog.setAttribute('role','alertdialog');dialog.setAttribute('aria-label','Confirm unfollow');
+     dialog.className='z-alert-dialog';dialog.dataset.nosnippet='';
+     dialog.style.cssText='position:fixed;inset:40% auto auto 35%;padding:20px;background:#222;z-index:2147483647';
+     dialog.innerHTML='<div><h2>Unfollow Cuffem</h2><span>Are you sure you want to unfollow Cuffem?</span></div><div><button>Cancel</button><button class="bg-critical-bg-default">Unfollow</button></div>';
+     const [cancel,unfollow]=dialog.querySelectorAll('button');
+     cancel.onclick=()=>dialog.remove();
+     unfollow.onclick=()=>{source.setAttribute('aria-pressed','false');dialog.remove();};
+     const workspace=document.querySelector('main[data-kr-multi-active="true"]');
+     (workspace||document.body).append(dialog);
+   },true);
+ });
+ const confirmation=page.getByRole('alertdialog',{name:'Confirm unfollow'});
+ const cancelUnfollow=async panel=>{
+   const follow=panel.locator('.channel-action[data-kind=follow]');
+   await follow.and(panel.locator('[aria-pressed=true]')).waitFor();
+   await follow.click();
+   assert.equal(await confirmation.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(20, 20, 24)','native confirmations use the Immersion panel surface');
+   await confirmation.getByRole('button',{name:'Cancel'}).click();
+   assert.equal(await follow.getAttribute('aria-pressed'),'true','Cancel preserves the follow');
+ };
+ await cancelUnfollow(multi);
  await multi.getByRole('button',{name:'Close multiview',exact:true}).click();await single.waitFor({state:'visible'});assert.equal(await single.locator('.channel-title').textContent(),'Updated title');assert.ok(channelRequests<=2,'channel metadata is shared rather than repeatedly fetched');
+ await cancelUnfollow(single);
+ await follow.click();
+ await confirmation.getByRole('button',{name:'Unfollow'}).click();
+ await follow.and(single.locator('[aria-pressed=false]')).waitFor();
  if(engine==='chromium'){const worker=context.serviceWorkers()[0];await worker.evaluate(()=>chrome.storage.local.set({settings:{enabled:false}}));}else await page.evaluate(()=>browser.storage.local.set({settings:{enabled:false}}));
  await page.locator('#channel-content').waitFor({state:'visible'});assert.equal(await page.locator('#legacy-about').isVisible(),true);assert.equal(await page.locator('#legacy-panel-grid').isVisible(),true);assert.equal(await page.locator('#late-native-panel').isVisible(),true);assert.equal(await page.locator('#kr-channel-root').count(),0,'disabling restores native content');
  assert.deepEqual(errors,[]);console.log(`${engine}: uniform native/workspace details, all native actions, live ring, badges, tags, bio formatting, responsive layout, live updates and default green passed`);

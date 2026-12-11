@@ -61,7 +61,59 @@ html[data-kr-enabled="true"] [data-kr-native-player="true"] .z-controls.bottom-0
 html[data-kr-enabled="true"] [data-kr-native-player="true"] .z-controls.bottom-0 button { box-sizing:border-box!important;width:auto!important;height:28px!important;min-width:28px!important;min-height:28px!important;padding:5px!important;flex-shrink:0!important;font-size:11px!important;border-radius:7px!important; }
 html[data-kr-enabled="true"] [data-kr-native-player="true"] .z-controls.bottom-0 button svg { width:16px!important;height:16px!important; }
 /* Native popup portals can mount under main alongside the channel panels. */
-main[data-kr-multi-active="true"] > [data-kr-single-info="true"]:not(:is(#user-identity,[role="dialog"],[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[data-radix-portal],[data-floating-ui-portal])):not(:has(:is(#user-identity,[role="dialog"],[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[data-radix-portal],[data-floating-ui-portal]))) { display:none !important; }
+main[data-kr-multi-active="true"] > [data-kr-single-info="true"]:not(:is(#user-identity,[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[data-radix-portal],[data-floating-ui-portal])):not(:has(:is(#user-identity,[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[data-radix-portal],[data-floating-ui-portal]))) { display:none !important; }
+/* Kick's confirmation uses the same surfaces as the player settings and rewards. */
+html[data-kr-enabled="true"]:not([data-kr-full-player]) [role="alertdialog"].z-alert-dialog[data-nosnippet] {
+  width:min(360px,calc(100dvw - 24px))!important;max-height:calc(100dvh - 24px);
+}
+html:is([data-kr-enabled="true"],[data-kr-full-player]) [role="alertdialog"].z-alert-dialog[data-nosnippet] {
+  --kr-confirmation-gutter:clamp(5px,calc(5dvh * var(--kr-player-scale,1)),12px);
+  box-sizing:border-box!important;display:flex!important;flex-direction:column!important;gap:0!important;
+  padding:0!important;background:#141418!important;color:#eaeaf1!important;
+  border:1px solid #ffffff18!important;border-radius:10px!important;box-shadow:0 10px 32px #0008!important;
+  font:13px/1.35 system-ui,sans-serif!important;
+  container:kr-confirmation / inline-size;
+  & > div:has(> h2) {
+    display:flex!important;flex:1 1 auto;flex-direction:column;align-items:stretch!important;gap:0!important;min-height:0;
+    overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-wrap:anywhere;
+  }
+  & h2 {
+    display:flex!important;align-items:center;justify-content:space-between;gap:5px!important;
+    margin:0!important;padding:3px var(--kr-confirmation-gutter)!important;
+    border-bottom:1px solid #ffffff14;background:#18181e;color:#eaeaf1!important;font:600 14px/1.25 system-ui,sans-serif!important;
+  }
+  & h2 button {
+    display:grid!important;place-items:center;width:24px!important;height:24px!important;min-height:0!important;
+    padding:3px!important;border:1px solid #ffffff14!important;border-radius:6px!important;
+    background:#ffffff05!important;color:#eaeaf1!important;
+  }
+  & h2 button svg { width:14px!important;height:14px!important; }
+  & > div:has(> h2) > :is(span,p) {
+    margin:0!important;padding:var(--kr-confirmation-gutter) var(--kr-confirmation-gutter) 0!important;
+    color:#b5b5c3!important;font:inherit!important;
+  }
+  & > div:has(> button + button) {
+    flex:none;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px!important;
+    padding:var(--kr-confirmation-gutter)!important;
+  }
+  & > div:has(> button + button) > button {
+    box-sizing:border-box;width:100%!important;min-width:0!important;height:auto!important;min-height:26px!important;
+    padding:3px 5px!important;border:1px solid #ffffff18!important;border-radius:6px!important;
+    background:#ffffff05!important;color:#eaeaf1!important;font:600 12px/1.2 system-ui,sans-serif!important;
+    white-space:normal!important;overflow-wrap:anywhere;
+  }
+  & h2 button:hover, & > div:has(> button + button) > button:hover { background:#ffffff12!important; }
+  & > div:has(> button + button) > button:is(.bg-critical-bg-default,[data-variant="destructive"]) {
+    background:#ff939e13!important;border-color:#ff939e40!important;color:#ff939e!important;
+  }
+  & > div:has(> button + button) > button:is(.bg-critical-bg-default,[data-variant="destructive"]):hover { background:#ff939e26!important;border-color:#ff939e65!important; }
+  & button:focus-visible { outline:2px solid var(--kr-player-accent,var(--kr-accent,#b0ff8c))!important;outline-offset:-3px!important; }
+  @container kr-confirmation (max-width:190px) {
+    & h2 { padding-block:1px!important;font-size:12px!important; }
+    & h2 button { width:20px!important;height:20px!important; }
+    & > div:has(> h2) > :is(span,p) { padding-top:4px!important;font:11px/1.25 system-ui,sans-serif!important; }
+  }
+}
 html[data-kr-enabled="true"] #sidebar-wrapper a[data-kr-dragging="true"] { opacity:.5; }
 html[data-kr-enabled="true"] body button:not(:is(#chatroom-messages button,[data-testid^="video-player-"],[data-testid^="ad-"])) {
   border-radius: 8px;

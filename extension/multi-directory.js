@@ -1,13 +1,69 @@
 /* Channel directory ownership: cards, channel picker and expanded profiles. */
 (() => {
   const {attr}=KickRefinedMultiView;
-  function create({scope,getState,getCatalog,getContext,channelPanel,metadata,directory,shadow,$,onKeydown,onWatchProfileVideo,onPreviewProfileClip,onPopoutProfileMedia,onDragProfileMedia,onPosition:schedulePosition}) {
+  const followSelector='button:is([data-testid="follow-button"],[data-testid="unfollow-button"])';
+  function create({scope,getState,getCatalog,getContext,getPlayer,channelPanel,metadata,directory,shadow,$,onKeydown,onWatchProfileVideo,onPreviewProfileClip,onPopoutProfileMedia,onDragProfileMedia,onPosition:schedulePosition}) {
     const channelPicker=document.createElement('span');
     channelPicker.className='channel-name-options';
     channelPicker.setAttribute('role','group');
     channelPicker.setAttribute('aria-label','Switch stream details');
     const directoryCards=new Map();
     let channelVersion=0,expandedChannel='',directoryChannel='',directoryLayout='',pickerKey='',directoryProfile=null;
+    let followBinding=null;
+    function clearFollow(){followBinding?.scope.dispose();followBinding=null;}
+    function watchFollow(slug,entry){
+      const button=entry.querySelector('[data-kr-remote-follow]');
+      const player=button&&getPlayer?.(slug);
+      if(followBinding?.button===button&&followBinding?.player===player)return;
+      clearFollow();
+      if(!player)return;
+      const watch=scope.child();followBinding={button,player,scope:watch};
+      let page=null,source=null,framePending=false,retryPending=false,readyUntil=0;
+      function schedule(){
+        if(!framePending){framePending=true;watch.frame(()=>{framePending=false;update();});}
+      }
+      const changes=new MutationObserver(records=>{
+        if(source&&!source.isConnected||records.some(({target,addedNodes})=>{
+          if(target===source||target.closest?.(followSelector))return true;
+          if(target.closest?.('#chatroom-messages,[data-kr-unified-row]'))return false;
+          return [...addedNodes].some(node=>node.matches?.(followSelector)||node.querySelector?.(followSelector));
+        }))schedule();
+      });
+      const frames=new MutationObserver(schedule);frames.observe(player,{childList:true});
+      watch.defer(()=>{changes.disconnect();frames.disconnect();});
+      function update(){
+        const frame=player.querySelector('iframe');
+        const isFull=frame?.name===`kick-refined-full:${slug}`;
+        const documentInFrame=isFull?frame.contentDocument:null;
+        const url=documentInFrame&&new URL(documentInFrame.URL);
+        const next=url?.origin===location.origin&&url.pathname.replace(/\/$/,'').toLowerCase()===`/${slug}`?documentInFrame:null;
+        if(next!==page){
+          changes.disconnect();page=next;source=null;
+          if(page)changes.observe(page,{subtree:true,childList:true,attributes:true,attributeFilter:['data-testid','aria-pressed','aria-label','aria-disabled','disabled','title','data-ds-icon']});
+        }
+        const nextSource=page?.querySelector(`#channel-content ${followSelector}`)||page?.querySelector(`${followSelector}:not(:is([role="dialog"],[role="alertdialog"]) *)`)||null;
+        if(nextSource!==source){source=nextSource;readyUntil=Date.now()+5000;}
+        const ready=source&&KickRefinedDOM.isReady(source);
+        if(source&&!ready&&!retryPending&&Date.now()<readyUntil){
+          retryPending=true;watch.timeout(()=>{retryPending=false;update();},120);
+        }
+        button.disabled=!ready||source.disabled||source.getAttribute('aria-disabled')==='true';
+        if(!ready)button.removeAttribute('aria-pressed');
+        else attr(button,'aria-pressed',KickRefinedChannelPanel.isFollowing(source));
+        const label=button.getAttribute('aria-pressed')==='true'?'Unfollow':'Follow';
+        attr(button,'aria-label',label);
+        button.title=ready?`${label} ${slug}`:frame&&!isFull?'Follow is available with the full player':'Follow control unavailable';
+      }
+      watch.listen(player,'load',schedule,true);
+      watch.listen(button,'click',()=>{
+        update();
+        if(button.disabled)return;
+        // Kick opens its own confirmation in this frame when unfollowing.
+        if(KickRefinedChannelPanel.isFollowing(source))player.scrollIntoView({block:'nearest'});
+        source.click();schedule();
+      });
+      update();
+    }
     function clearDirectoryProfile(){
       if(!directoryProfile)return;
       const record=directoryCards.get(directoryProfile.slug);
@@ -68,13 +124,13 @@
       for(const button of channelPicker.children)attr(button,'aria-pressed',button.dataset.detailsChannel===directoryChannel);
       for(const slug of channels)metadata.requestChannel(slug);
       const slug=directoryChannel;
-      if(!slug)return;
+      if(!slug){clearFollow();return;}
       const meta=catalog.get(slug)||{},panels=metadata.panels(slug),expanded=expandedChannel===slug;
       const key=JSON.stringify([meta,expanded,showPool,slug===context?.slug?channelPanel.version:0]);
       let record=directoryCards.get(slug);
       if(!record||record.key!==key||expanded&&record.panels!==panels){
         const focus=shadow.activeElement,focused=focus?.classList.contains('channel-expand'),action=focus?.dataset.kind;
-        const next=channelPanel.card(slug,meta,{expanded,panels,fullProfile:true,showPool,onToggle:()=>selectDirectoryChannel(slug,expandedChannel===slug?null:'about',{reveal:!showPool})});
+        const next=channelPanel.card(slug,meta,{expanded,panels,fullProfile:true,showPool,remoteFollow:slug!==context?.slug,onToggle:()=>selectDirectoryChannel(slug,expandedChannel===slug?null:'about',{reveal:!showPool})});
         const bio=next.querySelector('.multi-expanded-profile');
         const profileFactory=globalThis.KickRefinedChannelPage?.create;
         if(expanded&&bio&&profileFactory&&globalThis.KickRefinedChannelLibrary){
@@ -109,10 +165,11 @@
         [...channelPicker.children].find(button=>button.dataset.detailsChannel===pickerFocused)?.focus({preventScroll:true});
       }
       if(expanded)metadata.requestPanels(slug);
+      watchFollow(slug,record.entry);
       channelVersion=channelPanel.version;
     }
     function reset(){
-      expandedChannel=directoryChannel=directoryLayout=pickerKey='';clearDirectoryProfile();
+      expandedChannel=directoryChannel=directoryLayout=pickerKey='';clearDirectoryProfile();clearFollow();
       directoryCards.clear();channelPicker.remove();channelPicker.replaceChildren();$('#multi-channel-list').replaceChildren();
     }
     scope.listen(channelPicker,'click',event=>{

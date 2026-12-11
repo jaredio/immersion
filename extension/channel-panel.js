@@ -56,6 +56,7 @@
     .channel-panel .channel-action>span,.channel-panel .kr-support-button>span{font:inherit;color:inherit;white-space:nowrap}
     .channel-panel .channel-primary-actions .channel-action:not([data-icon-only]),.channel-panel .channel-primary-actions .kr-support-button{min-width:112px}.channel-panel .kr-support-button svg{color:var(--accent)}
     .channel-panel .channel-action .channel-unfollow-icon{display:none}.channel-panel .channel-action[data-kind=follow][aria-pressed=true]:is(:hover,:focus-visible)>svg:not(.channel-unfollow-icon){display:none}.channel-panel .channel-action[data-kind=follow][aria-pressed=true]:is(:hover,:focus-visible)>.channel-unfollow-icon{display:block}
+    .channel-panel .channel-action[data-kr-remote-follow][aria-pressed=true]>svg:not(.channel-unfollow-icon){fill:currentColor}
     .channel-panel .channel-action:hover,.channel-panel .kr-support-button:hover{background:#ffffff0a;border-color:#ffffff26}
     .channel-panel .channel-action[aria-pressed=true]{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 30%,transparent);background:color-mix(in srgb,var(--accent) 7%,transparent)}
     .channel-panel .channel-action[data-kind=subscribe]{background:var(--accent);border-color:transparent;color:#14200e}.channel-panel .channel-action[data-kind=subscribe]:hover{filter:brightness(1.05)}
@@ -169,7 +170,13 @@
   const bounded=value=>typeof value==='string'?value.trim().slice(0,600):'';
   function cloneVisual(node){const clone=node.cloneNode(true),elements=[clone,...clone.querySelectorAll('*')],ids=new Map(),prefix=`channel-${crypto.randomUUID()}-`;for(const element of elements)if(element.id){ids.set(element.id,prefix+ids.size);element.id=ids.get(element.id);}for(const element of elements){element.removeAttribute('class');element.removeAttribute('style');for(const attr of [...element.attributes]){if(/^on/i.test(attr.name)||['aria-controls','aria-describedby'].includes(attr.name))element.removeAttribute(attr.name);else if(attr.name!=='id'){let value=attr.value;for(const [old,next]of ids){value=value.replaceAll(`url(#${old})`,`url(#${next})`);if(value===`#${old}`)value=`#${next}`;}if(value!==attr.value)element.setAttribute(attr.name,value);}}}for(const element of clone.querySelectorAll('script,style,iframe,object,embed,foreignObject'))element.remove();return clone;}
   function verificationBadge(source){const badge=source?cloneVisual(source):icon('verified');if(!source)badge.setAttribute('viewBox','0 0 20 20');badge.setAttribute('fill','currentColor');badge.setAttribute('stroke','none');badge.setAttribute('fill-rule','evenodd');for(const element of [badge,...badge.querySelectorAll('*')]){for(const attr of ['fill','stroke'])if(element.hasAttribute(attr)&&element.getAttribute(attr)!=='none')element.setAttribute(attr,'currentColor');if(element.tagName.toLowerCase()==='stop')element.setAttribute('stop-color','currentColor');}badge.setAttribute('aria-label','Verified channel');return badge;}
-  function syncFollowing(button,node){if(button.dataset.kind!=='follow')return;const state=node.getAttribute('aria-pressed');const label=[node.getAttribute('aria-label'),node.title,node.textContent,node.querySelector('svg')?.getAttribute('data-ds-icon')].join(' ');button.setAttribute('aria-pressed',String(state!==null?state==='true':/unfollow|following|heartfilled|heartfull/i.test(label)));}
+  function isFollowing(node){
+    const state=node.getAttribute('aria-pressed');
+    if(state!==null)return state==='true';
+    const label=[node.getAttribute('aria-label'),node.title,node.textContent,node.dataset.testid].join(' ');
+    return /unfollow|following/i.test(label)||!!node.querySelector('svg:is([data-ds-icon="HeartFilled" i],[data-ds-icon="HeartFull" i],[data-ds-icon="HeartBroken" i],[data-ds-icon="BrokenHeart" i])');
+  }
+  function syncFollowing(button,node){if(button.dataset.kind==='follow')button.setAttribute('aria-pressed',String(isFollowing(node)));}
   function classify(node){const value=[node.dataset.testid,node.getAttribute('aria-label'),node.getAttribute('title'),node.textContent,node.querySelector('svg')?.getAttribute('data-ds-icon')].join(' ').toLowerCase();return /download/.test(value)?'download':/watch livestream/.test(value)?'stream':/watch full video/.test(value)?'recording':/gift/.test(value)?'gift':/subscr|sub-button/.test(value)?'subscribe':/notif|bell/.test(value)?'notifications':/follow|heart/.test(value)?'follow':/share/.test(value)?'share':/report/.test(value)?'report':'other';}
   function isAction(node){
     if(classify(node)==='other'||node.matches('[data-kr-support]')||node.closest('[role="dialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]'))return false;
@@ -313,7 +320,7 @@
       const native=channel===slug?nativeData:null;
       return {title:native?.title||meta.title||channel,image:native?.image||meta.image||'',streamTitle:native?.streamTitle||meta.streamTitle||'',verified:native?.verified||meta.verified};
     }
-    function card(channel,meta,{expanded=false,onToggle,onOpenProfile,panels,fullProfile=false,showPool=false,offlineProfile=false,bannerImage=''}={}){
+    function card(channel,meta,{expanded=false,onToggle,onOpenProfile,panels,fullProfile=false,showPool=false,offlineProfile=false,bannerImage='',remoteFollow=false}={}){
       const native=channel===slug?nativeData:null,info={...meta,...native};for(const key of ['streamTitle','image','category','viewers','verified','followers'])if(!info[key])info[key]=meta[key];if(info.live==='unknown')info.live=meta.live;
       const entry=document.createElement('div');entry.className='multi-channel-entry channel-panel';entry.dataset.live=info.live||'unknown';entry.style.containerType='inline-size';entry.style.containerName='channel-card';
       const header=document.createElement('div');header.className='multi-channel-card';header.dataset.channel=channel;
@@ -352,7 +359,27 @@
       if(!offlineProfile){const tagValues=info.tags?.length?info.tags:[info.language,info.mature?'18+':''].filter(Boolean);for(const value of tagValues){const tag=document.createElement('span');tag.className='channel-tag';tag.textContent=value;tags.append(tag);}}
       words.append(tags);identity.append(words);header.append(identity);
       const actions=document.createElement('div');actions.className='channel-actions';const primary=document.createElement('div');primary.className='channel-primary-actions';const secondary=document.createElement('div');secondary.className='channel-secondary-actions';
-      const addAction=(kind,label,node)=>{const button=document.createElement('button');button.type='button';button.className='channel-action';button.dataset.kind=kind;button.title=node?node.getAttribute('aria-label')||node.title||label:`${label} for ${info.title||channel} — open channel controls`;button.setAttribute('aria-label',node?.getAttribute('aria-label')||label);const visual=node?.querySelector('svg');button.append(visual?cloneVisual(visual):icon(kind));if(kind==='follow'){const broken=icon('brokenHeart');broken.classList.add('channel-unfollow-icon');button.append(broken);}if(['notifications','follow','share','download','report'].includes(kind))button.dataset.iconOnly='';else{const text=document.createElement('span');text.textContent=bounded(node?.textContent)||label;button.append(text);}if(node){button.disabled=node.disabled||node.getAttribute('aria-disabled')==='true';for(const attr of ['aria-pressed','aria-expanded','aria-haspopup'])if(node.hasAttribute(attr))button.setAttribute(attr,node.getAttribute(attr));}if(node){syncFollowing(button,node);if(!actionButtons.has(node))actionButtons.set(node,new Set());for(const previous of actionButtons.get(node))if(!previous.isConnected)actionButtons.get(node).delete(previous);actionButtons.get(node).add(button);button._nativeVisual=node.querySelector('svg')?.outerHTML||'';}button.addEventListener('click',()=>{if(node?.isConnected)invoke(node,button);else popup(channel);});(['share','download','report'].includes(kind)?secondary:primary).append(button);};
+      const addAction=(kind,label,node)=>{
+        const button=document.createElement('button');button.type='button';button.className='channel-action';button.dataset.kind=kind;
+        button.title=node?node.getAttribute('aria-label')||node.title||label:`${label} for ${info.title||channel} — open channel controls`;
+        button.setAttribute('aria-label',node?.getAttribute('aria-label')||label);
+        const visual=node?.querySelector('svg');button.append(visual?cloneVisual(visual):icon(kind));
+        if(kind==='follow'){const broken=icon('brokenHeart');broken.classList.add('channel-unfollow-icon');button.append(broken);}
+        if(['notifications','follow','share','download','report'].includes(kind))button.dataset.iconOnly='';
+        else{const text=document.createElement('span');text.textContent=bounded(node?.textContent)||label;button.append(text);}
+        if(node){
+          button.disabled=node.disabled||node.getAttribute('aria-disabled')==='true';
+          for(const name of ['aria-pressed','aria-expanded','aria-haspopup'])if(node.hasAttribute(name))button.setAttribute(name,node.getAttribute(name));
+          syncFollowing(button,node);
+          if(!actionButtons.has(node))actionButtons.set(node,new Set());
+          for(const previous of actionButtons.get(node))if(!previous.isConnected)actionButtons.get(node).delete(previous);
+          actionButtons.get(node).add(button);button._nativeVisual=visual?.outerHTML||'';
+        }
+        if(remoteFollow&&kind==='follow'&&!node){
+          button.dataset.krRemoteFollow='';button.disabled=true;button.title='Follow control unavailable';
+        }else button.addEventListener('click',()=>{if(node?.isConnected)invoke(node,button);else popup(channel);});
+        (['share','download','report'].includes(kind)?secondary:primary).append(button);
+      };
       if(native){for(const node of native.actions){const kind=classify(node);addAction(kind,{notifications:'Notifications',follow:'Follow',gift:'Gift Subs',subscribe:'Subscribe',share:'Share',report:'Report',download:'Download clip',stream:'Watch livestream',recording:'Watch full video',other:bounded(node.textContent)||'Channel action'}[kind],node);}}
       else for(const [kind,label]of [['notifications','Notifications'],['follow','Follow'],['gift','Gift Subs'],['subscribe','Subscribe'],['share','Share'],['report','Report']])addAction(kind,label,null);
       if(support)primary.insertBefore(support.makeButton(channel),primary.querySelector('[data-kind=subscribe]'));
@@ -467,5 +494,5 @@
     }
     return {card,identity,refresh,getProfileMount,get profileSelection(){return expanded?{slug,tab:profileView||'about'}:null;},get version(){return version;},setEnabled(value){enabled=value;if(!enabled){unmount();expanded=false;expansionChoice=null;wasOffline=false;profileLocation='';profileView=null;}else refresh();},destroy(){destroyed=true;unmount();sourceStyle.remove();}};
   }
-  globalThis.KickRefinedChannelPanel=Object.freeze({create,updateBio,styles,verificationBadge});
+  globalThis.KickRefinedChannelPanel=Object.freeze({create,updateBio,styles,verificationBadge,isFollowing});
 })();
