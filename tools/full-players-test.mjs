@@ -255,15 +255,37 @@ try{
    return track?.getBoundingClientRect().width*scale<220;
  });
  await verifySeekPreview();
- await featureSize.fill(defaultSize);
  await alpha.evaluate(()=>{
    const portal=document.createElement('div');portal.dataset.radixPortal='';
    const backdrop=document.createElement('div');backdrop.className='fixed inset-0';backdrop.id='reward-backdrop';backdrop.style.cssText='position:fixed;inset:0;z-index:29;background:#000';
    const panel=document.createElement('div');panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Claim Your Rewards');
-   panel.style.cssText='position:fixed;inset:0;min-width:460px;min-height:430px;z-index:30;overflow:hidden;background:#222;padding:8px';
-   panel.innerHTML='<button aria-label="Close rewards">Close</button><div style="height:320px">Daily Reward</div><button>Claim reward</button>';
-   panel.firstElementChild.addEventListener('click',()=>portal.remove());
-   panel.lastElementChild.addEventListener('click',()=>{window.rewardClaimed=true;portal.remove();});
+   panel.style.cssText='position:fixed;inset:0;min-width:460px;min-height:430px;z-index:30;display:flex;flex-direction:column;gap:28px;background:#222;padding:16px';
+   panel.innerHTML=`<div style="display:flex;align-items:center;gap:8px;padding:16px;margin:-16px;text-align:center;border-bottom:1px solid">
+     <div style="width:36px;height:36px;flex:none"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 4H16V12H0Z" fill="currentColor"/></svg></div>
+     <h2 style="flex:1;font-size:20px;line-height:1.6;margin:0">Claim Your Rewards</h2>
+     <button aria-label="Close rewards" style="width:36px;height:36px;padding:0;flex:none">×</button>
+   </div>
+   <div class="overflow-y-auto" style="display:flex;flex:1;flex-direction:column;min-height:0;margin-inline:-16px;overflow-y:auto">
+     <div style="display:flex;flex:1;flex-direction:column;gap:16px">
+       <div style="position:relative">
+         <section aria-roledescription="carousel" aria-label="Claim your reward" style="display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:16px">
+           <div data-carousel-slide style="flex:none;width:calc(100% - 32px);margin-left:16px;scroll-snap-align:start"><section style="display:flex;flex-direction:column;align-items:center;gap:16px;padding:16px">
+             <div style="display:grid;gap:8px"><h3 style="font-size:16px;margin:0">Christmas Reward Case</h3><p style="font-size:16px;margin:0">Claim your Christmas Reward Case for a chance to win big!</p></div>
+             <div class="aspect-1200/952" style="width:100%;aspect-ratio:1200/952;background:#542f73"></div>
+           </section></div>
+           <div data-carousel-slide style="flex:none;width:calc(100% - 32px);margin-right:16px;scroll-snap-align:start"><section style="padding:16px"><h3>Daily Reward</h3></section></div>
+         </section>
+         <button type="button" aria-keyshortcuts="ArrowRight" aria-label="Next reward" style="position:absolute;right:0;inset-block:0;width:48px">›</button>
+       </div>
+       <div class="px-4" style="padding-inline:16px"><button data-slot="button" style="width:100%;min-height:40px">Claim reward</button></div>
+     </div>
+   </div>`;
+   panel.querySelector('[aria-label="Close rewards"]').onclick=()=>portal.remove();
+   panel.querySelector('[aria-label="Next reward"]').onclick=()=>{
+     const carousel=panel.querySelector('[aria-roledescription="carousel"]');
+     carousel.scrollTo({left:carousel.scrollWidth,behavior:'smooth'});
+   };
+   panel.querySelector('[data-slot="button"]').onclick=()=>{window.rewardClaimed=true;portal.remove();};
    portal.append(backdrop,panel);document.body.append(portal);
  });
  const rewards=alpha.getByRole('dialog',{name:'Claim Your Rewards'});
@@ -274,7 +296,24 @@ try{
  }),'the panel leaves room around its edges and keeps its close button visible in the side tile');
  await checkDialogBounds(rewards);
  assert.equal(await alpha.locator('#reward-backdrop').evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(9, 9, 11, 0.19)','the modal backdrop leaves the video visible');
- assert.ok(await rewards.evaluate(node=>node.scrollHeight>node.clientHeight&&getComputedStyle(node).overflowY==='auto'),'tall reward content scrolls within its panel');
+ const tinyRewards=await rewards.boundingBox(),closeReward=rewards.getByRole('button',{name:'Close rewards'}),closeBefore=await closeReward.boundingBox();
+ assert.ok((await rewards.getByRole('heading',{name:'Claim Your Rewards'}).boundingBox()).height<25,'the rewards heading fits on one compact line in the small tile');
+ const rewardBody=rewards.locator('.overflow-y-auto');
+ assert.ok(await rewardBody.evaluate(node=>node.clientHeight>30&&node.scrollHeight>node.clientHeight&&getComputedStyle(node).overflowY==='auto'),'the scrollable body has room for reward content');
+ assert.ok(await rewards.evaluate(node=>node.scrollHeight<=node.clientHeight+1),'the dialog has one vertical scroller');
+ await rewardBody.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+ assert.deepEqual(await closeReward.boundingBox(),closeBefore,'the close button stays visible while the rewards scroll');
+ await rewardBody.evaluate(node=>{node.scrollTop=0;});
+ await rewards.getByRole('button',{name:'Next reward',exact:true}).click();
+ await alpha.waitForFunction(()=>document.querySelector('[aria-roledescription="carousel"]').scrollLeft>0,null,{timeout:2000});
+ await featureSize.evaluate((input,size)=>{input.value=size;input.dispatchEvent(new Event('input',{bubbles:true}));},defaultSize);
+ await alpha.waitForFunction(tinyWidth=>{
+   const modal=document.querySelector('[role="dialog"]:has([data-carousel-slide])');
+   const scale=Number(document.documentElement.style.getPropertyValue('--kr-player-scale'))||1;
+   return modal.getBoundingClientRect().width*scale>tinyWidth+12;
+ },tinyRewards.width);
+ await checkDialogBounds(rewards);
+ assert.ok((await rewards.boundingBox()).height>tinyRewards.height+8,'the rewards panel also gains height when the player grows');
  await rewards.getByRole('button',{name:'Claim reward',exact:true}).click();
  assert.equal(await alpha.evaluate(()=>rewardClaimed),true,'the claim action stays reachable after scrolling');
  await alpha.evaluate(()=>{

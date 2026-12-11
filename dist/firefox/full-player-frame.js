@@ -5,6 +5,10 @@
   if(window===window.top||!match||!['kick.com','www.kick.com'].includes(location.hostname)||location.pathname.replace(/\/$/,'').toLowerCase()!==`/${match[1]}`)return;
   const dialogs='dialog,[role="dialog"],[role="alertdialog"]';
   const panel=':is(dialog[open],[role="dialog"],[role="alertdialog"]):not(#clip-creator-dialog,#clip-creator-dialog *,[data-kr-player-settings])';
+  const carousel='section[aria-roledescription]';
+  const rewards=`html[data-kr-full-player] ${panel}:has(${carousel} > [data-carousel-slide])`;
+  const rewardsHeader=`${rewards} > div:has(> h2)`;
+  const rewardsBody=`${rewards} > div:has(${carousel} > [data-carousel-slide])`;
   const portal=`${dialogs},[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[data-radix-portal],[data-floating-ui-portal]`;
   const player=':is(#injected-channel-player,#video-player,video)';
   const ignored='script,style,link,meta';
@@ -30,6 +34,56 @@
     html[data-kr-full-player] ${panel}::backdrop,
     html[data-kr-full-player] :is([data-vaul-overlay],[data-dialog-overlay],[class~="fixed"][class~="inset-0"]):has(+ ${panel}){
       background:#09090b30!important;backdrop-filter:none!important;
+    }
+    ${rewards}{
+      /* Measure the dialog in the tile's painted pixels, like the player controls. */
+      width:min(352px,calc(82dvw * var(--kr-player-scale,1)))!important;
+      max-height:min(400px,calc(82dvh * var(--kr-player-scale,1)))!important;
+      display:flex!important;flex-direction:column!important;gap:0!important;padding:0!important;overflow:hidden!important;
+      background:#141418!important;color:#eaeaf1;border:1px solid #ffffff18;box-shadow:0 10px 32px #0008;
+      container:kr-rewards / inline-size;
+    }
+    ${rewardsHeader}{
+      display:flex!important;flex:none;align-items:center;gap:6px!important;margin:0!important;padding:4px 7px!important;
+      background:#18181e!important;border-bottom:1px solid #ffffff14!important;text-align:start!important;
+    }
+    ${rewardsHeader} > div:has(> svg){display:grid;place-items:center;flex:none;width:20px!important;height:20px!important}
+    ${rewardsHeader} > :is(button,div) svg{width:14px!important;height:14px!important}
+    ${rewardsHeader} > h2{
+      flex:1;min-width:0;margin:0!important;color:inherit!important;
+      font:600 clamp(12px,5.2cqw,17px)/1.25 system-ui,sans-serif!important;overflow-wrap:anywhere;
+    }
+    ${rewardsHeader} > button{
+      box-sizing:border-box;flex:none;width:24px!important;height:24px!important;min-width:24px!important;min-height:24px!important;padding:4px!important;
+      border:1px solid #ffffff14!important;border-radius:6px!important;background:#ffffff05!important;color:inherit!important;
+    }
+    ${rewardsHeader} > button:hover{background:#ffffff12!important}
+    ${rewardsBody}{
+      flex:1 1 auto!important;min-height:0!important;margin:0!important;padding:6px 0!important;
+      overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain;scrollbar-width:thin;
+    }
+    ${rewardsBody} > div{flex:none!important;gap:6px!important}
+    ${rewardsBody} > div > .px-4{padding-inline:8px!important}
+    ${rewardsBody} ${carousel}{gap:6px!important;scroll-padding-inline:8px!important}
+    ${rewardsBody} ${carousel} > [data-carousel-slide]{width:calc(100% - 16px)!important;max-width:none!important}
+    ${rewardsBody} ${carousel} > [data-carousel-slide]:first-child{margin-inline-start:8px!important}
+    ${rewardsBody} ${carousel} > [data-carousel-slide]:last-child{margin-inline-end:8px!important}
+    ${rewardsBody} [data-carousel-slide] > section{gap:6px!important;padding:clamp(5px,3cqw,10px)!important}
+    ${rewardsBody} [data-carousel-slide] h3{font-size:clamp(11px,5cqw,15px)!important;line-height:1.3!important}
+    ${rewardsBody} p{font-size:clamp(10px,4cqw,12px)!important;line-height:1.35!important}
+    ${rewardsBody} [data-carousel-slide] > section > [class*="aspect-"]{
+      width:min(100%,clamp(60px,calc(50dvh * var(--kr-player-scale,1)),170px))!important;align-self:center;
+    }
+    ${rewardsBody} ${carousel} ~ button[aria-keyshortcuts]{
+      inset-block:6px auto!important;z-index:2;width:22px!important;height:24px!important;padding:0!important;
+      border:1px solid #ffffff14!important;border-radius:6px!important;background:#1c1c23!important;
+    }
+    ${rewardsBody} ${carousel} ~ button[aria-keyshortcuts] svg{width:14px!important;height:14px!important}
+    ${rewardsBody} [data-slot="button"]{min-height:26px!important;font-size:12px!important}
+    @container kr-rewards (max-width:190px){
+      ${rewardsHeader}{gap:4px!important;padding-inline:5px!important}
+      ${rewardsHeader} > h2{font-size:11px!important}
+      ${rewardsHeader} > div:has(> svg){display:none!important}
     }
   `;
   let timer=0,current=null,anchor=null,branches=new Map();
