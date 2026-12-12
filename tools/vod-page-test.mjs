@@ -26,8 +26,8 @@ try{
   for(const name of ['Instagram','X','YouTube'])assert.equal(await header.locator(`[data-social-platform="${name}"] svg`).count(),1);
   const instagram=header.locator('[data-social-platform="Instagram"]');
   assert.equal(await instagram.textContent(),'@nickwhite');
-  const initial=await instagram.evaluate(node=>({color:getComputedStyle(node).color,background:getComputedStyle(node).backgroundColor}));
-  assert.equal(initial.color,'rgb(228, 64, 139)');
+  const initial=await instagram.evaluate(node=>({mark:getComputedStyle(node.querySelector("svg")).fill,background:getComputedStyle(node).backgroundColor}));
+  assert.equal(initial.mark,'rgb(228, 64, 139)', 'Instagram icon uses the brand color');
   await instagram.hover();
   await page.waitForFunction(background=>getComputedStyle(document.querySelector('#kr-channel-root').shadowRoot.querySelector('[data-social-platform=Instagram]')).backgroundColor!==background,initial.background);
   assert.equal(await header.getByRole('link',{name:'custom',exact:true}).getAttribute('href'),'https://example.com/');

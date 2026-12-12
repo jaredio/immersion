@@ -168,12 +168,20 @@ for (const engine of (process.env.KR_ENGINE ? [process.env.KR_ENGINE] : ['chromi
     await button.click();
     const settings = page.locator('#kr-root #settings-dialog');
     await settings.waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#kr-root .toolbar button').count(), 1);
+    assert.equal(await page.locator('#kr-root .toolbar').innerText(), 'Immersion');
+    await settings.getByRole('tab', {name:'Chat', exact:true}).click();
+    assert.equal(await settings.locator('#performance').isChecked(), false);
+    await settings.locator('#performance').check();
+    await page.waitForFunction(() => document.documentElement.dataset.krPerformance === 'true');
+    await settings.getByRole('tab', {name:'Privacy'}).click();
     assert.equal(await settings.locator('#compat-status').textContent(), '● Native chat detected · Sidebar detected');
+    await settings.getByRole('tab', {name:'Appearance'}).click();
     await settings.locator('#compact').check();
     await settings.locator('#hideRecommended').check();
     await page.waitForFunction(() => document.documentElement.dataset.krHideRecommended === 'true');
     assert.equal(await page.locator('[data-kr-section="recommended"]').isVisible(), false);
-    await settings.locator('#accent').selectOption('violet');
+    await settings.getByRole('radio',{name:'Violet'}).check();
     await settings.locator('#chatWidth').fill('400');
     await settings.locator('#fontSize').fill('16');
     await page.waitForFunction(() => document.querySelector('#channel-chatroom').getBoundingClientRect().width === 400);
@@ -198,7 +206,7 @@ for (const engine of (process.env.KR_ENGINE ? [process.env.KR_ENGINE] : ['chromi
       const outer = el.getBoundingClientRect(), input = el.querySelector('input').getBoundingClientRect(), esc = el.querySelector('kbd').getBoundingClientRect();
       return { fits: input.right <= esc.left && esc.right < outer.right, outline: getComputedStyle(el.querySelector('input')).outlineStyle };
     });
-    assert.equal(searchGeometry.fits, true, 'Escape hint has its own space beside the focus highlight');
+    assert.equal(searchGeometry.fits, true, 'Keyboard shortcut has its own space beside the focus highlight');
     assert.equal(searchGeometry.outline, 'none');
     const liveAvatar=page.locator('[data-testid="sidebar-following-channel-1"] img');
     assert.equal(await liveAvatar.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
@@ -731,6 +739,7 @@ for (const engine of (process.env.KR_ENGINE ? [process.env.KR_ENGINE] : ['chromi
     assert.equal(await page.locator('#chatroom-messages [data-index]').count(), 500);
     await settings.getByRole('button', { name: 'Reset', exact: true }).click();
     await page.waitForFunction(() => document.documentElement.dataset.krEnabled === 'true' && document.documentElement.dataset.krAccent === 'mint');
+    assert.equal(await settings.locator('#performance').isChecked(), false);
     await settings.getByRole('button', { name: 'Close settings' }).click();
 
     if (engine === 'chromium') {
@@ -740,7 +749,7 @@ for (const engine of (process.env.KR_ENGINE ? [process.env.KR_ENGINE] : ['chromi
       await page.waitForFunction(() => document.documentElement.dataset.krCompact === 'true');
       const extensionURL = await page.locator('#kr-root').evaluate(el => el.shadowRoot.querySelector('link').href.replace('ui.css', 'popup.html'));
       const popup = await context.newPage(); await popup.goto(extensionURL);
-      await popup.locator('#accent').selectOption('blue');
+      await popup.getByRole('radio',{name:'Ice blue'}).check();
       await page.waitForFunction(() => document.documentElement.dataset.krAccent === 'blue');
       await popup.screenshot({ path: path.join(root, 'artifacts/popup.png') });
       await popup.getByRole('button', { name: 'Reset', exact: true }).click();

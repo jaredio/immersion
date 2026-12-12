@@ -188,6 +188,7 @@ try{
  await card.getByRole('status').filter({hasText:'Could not load'}).waitFor();
  assert.equal(await card.getByRole('link',{name:'Open clip on Kick'}).getAttribute('href'),`https://kick.com/sweatergxd/clips/${second}`);
  await page.getByRole('button',{name:'Immersion settings',exact:true}).click();
+ await page.locator('#kr-root').getByRole('tab', {name: 'Chat'}).click();
  await page.locator('#kr-root #chatClips').uncheck();
  await page.waitForFunction(()=>!document.querySelector('.kr-chat-clip'));
  assert.equal(await page.locator('.native-preview').isVisible(),true,'disabling restores the native preview');

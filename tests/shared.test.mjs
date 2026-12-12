@@ -14,6 +14,8 @@ test('stored settings cannot create unsafe URLs or invalid layout values', () =>
   assert.equal(settings.accent, 'mint');
   assert.deepEqual(Array.from(settings.pinned), ['xqc', 'valid_name']);
   assert.equal(normalize(null).chatWidth, 340);
+  assert.equal(normalize().performance, false, 'Lean chat is off by default');
+  assert.equal(normalize({performance: true}).performance, true, 'saved Lean chat preferences survive');
   assert.equal(normalize().fastChat,false,'the local experiment is opt-in');
   assert.equal(normalize({fastChat:true}).fastChat,true);
   assert.equal(normalize({fastChat:'true'}).fastChat,false,'only an explicit boolean enables the experiment');
@@ -197,4 +199,18 @@ test('a delayed player obeys the latest pause and avoids repeated media setters'
   present=false;observer([{target:{},addedNodes:[],removedNodes:[subtree]}]);
   while(timers.length)timers.shift()();
   assert.equal(sent.at(-1).hasVideo,false,'removing the video reports its absence');
+});
+
+test('shared links round-trip full workspace options and tolerate invalid optional maps', () => {
+  const {multiState, multiURL, parseMultiURL} = context.KickRefined;
+  const state = multiState({
+    channels: ['alpha', 'beta'], focus: 'beta', chatVisible: false, layout: 'focus',
+    sizes: {alpha: 4}, playerMode: 'embed', playerModes: {beta: 'full'},
+    mixAudio: true, suspendOffscreen: true
+  });
+  const url = new URL(multiURL(state));
+  assert.deepEqual(parseMultiURL(url.href), state);
+  url.searchParams.set('immersion-tiles', '{');
+  assert.equal(Object.keys(parseMultiURL(url.href).sizes).length, 0);
+  assert.equal(parseMultiURL('https://kick.com/'), null);
 });

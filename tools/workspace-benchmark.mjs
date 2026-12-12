@@ -58,6 +58,7 @@ try{
       await page.bringToFront();
       const download=page.waitForEvent('download');
       await page.locator('#kr-root').getByRole('button',{name:'Immersion settings',exact:true}).click();
+      await page.locator('#kr-root').getByRole('tab', {name: 'Privacy'}).click();
       await page.locator('#kr-root').getByRole('button',{name:'Export this tab’s diagnostics',exact:true}).click();
       const diagnostics=JSON.parse(await readFile(await (await download).path(),'utf8'));
       if((diagnostics.counters['startup.peakConcurrent']||0)>2)throw Error('Startup concurrency exceeded two');

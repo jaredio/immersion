@@ -490,7 +490,24 @@
       if(expansionChoice===null&&!tab){if(offlinePage)expanded=true;else if(wasOffline)expanded=false;}
       wasOffline=offlinePage;
       const nextSignature=JSON.stringify([expanded,offlinePage,offline?.bannerImage,data.title,data.streamTitle,data.image,data.live,data.viewers,data.recorded,data.recordingKind,data.recordingMeta,data.followers,data.category,data.tags,data.badges.map(n=>n.outerHTML),data.verified?.outerHTML,data.goals.map(({title,current,target,time,count,image})=>[title,current,target,time,count,image]),data.actions.map(n=>classify(n))]);
-      if(signature===nextSignature&&nativeData?.actions.every((node,index)=>node===data.actions[index])&&nativeData?.goals.every((goal,index)=>goal.node===data.goals[index]?.node&&goal.button===data.goals[index]?.button))return false;signature=nextSignature;nativeData=data;if(data.verified)verifiedVisual=cloneVisual(data.verified);version++;renderNative();return true;
+      // React can replace an action without changing any of its visible labels.
+      if (signature === nextSignature && sameControls(nativeData, data)) return false;
+      signature = nextSignature;
+      nativeData = data;
+      if (data.verified) verifiedVisual = cloneVisual(data.verified);
+      version++;
+      renderNative();
+      return true;
+    }
+
+    function sameControls(previous, next) {
+      return previous &&
+        previous.nameButton === next.nameButton &&
+        previous.avatarButton === next.avatarButton &&
+        previous.categoryHref === next.categoryHref &&
+        previous.actions.every((node, index) => node === next.actions[index]) &&
+        previous.goals.every((goal, index) =>
+          goal.node === next.goals[index]?.node && goal.button === next.goals[index]?.button);
     }
     return {card,identity,refresh,getProfileMount,get profileSelection(){return expanded?{slug,tab:profileView||'about'}:null;},get version(){return version;},setEnabled(value){enabled=value;if(!enabled){unmount();expanded=false;expansionChoice=null;wasOffline=false;profileLocation='';profileView=null;}else refresh();},destroy(){destroyed=true;unmount();sourceStyle.remove();}};
   }

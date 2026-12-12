@@ -57,7 +57,7 @@
       clearPane();
     }
     function findPane(row) {
-      const linked = (row.getAttribute('aria-describedby') || '').split(/\s+/);
+      const linked = row.getAttribute('aria-describedby')?.match(/\S+/g) || [];
       for (const id of linked) {
         const candidate = document.getElementById(id)?.closest(paneSelector);
         if (candidate?.matches(':not([data-state="closed"])') && previewFrame(candidate)) return candidate;

@@ -16,21 +16,21 @@ try {
   await page.routeWebSocket(/wss:\/\/.*\.(kick|pusher)\.com\//, ws => {
     sockets.set(ws.url(), ws);
   });
+  // Run at the start of the fixture document after Playwright installs its
+  // synthetic socket, including on subframe navigations in Firefox.
+  const dom = await readFile('extension/dom.js', 'utf8');
+  const notices = await readFile('extension/moderation-notices.js', 'utf8');
+  const bridge = await readFile('extension/moderation-bridge.js', 'utf8');
+  const scripts = [dom, notices, bridge.replace('!event.isTrusted || ', '')].join('\n');
   await page.route('https://kick.com/**', route => route.fulfill({
     contentType: 'text/html',
-    body: `<!doctype html><html data-kr-enabled="true"><body><aside id="channel-chatroom"><div id="chatroom-messages"></div>
+    body: `<!doctype html><html data-kr-enabled="true"><head><script>${scripts}</script></head><body><aside id="channel-chatroom"><div id="chatroom-messages"></div>
       <div id="chat-input-wrapper"><div style="position:relative"><div data-testid="chat-input" contenteditable="false"></div><div>You're timed out for 5 min</div></div></div>
       <input class="grow bg-transparent placeholder:text-coreAlphaLight-250" disabled placeholder="You are banned">
       </aside>
       <div class="max-w-xvw"><a title="Watch now" href="/creator"><img><div><span><b class="font-bold">Creator</b> just went live!</span><span>Live show</span></div></a>
       <div><a href="/creator">Watch</a><button>×</button></div></div></body></html>`
   }));
-  const dom = await readFile('extension/dom.js', 'utf8');
-  const notices = await readFile('extension/moderation-notices.js', 'utf8');
-  await page.addInitScript({content: dom + '\n' + notices});
-  const bridge = await readFile('extension/moderation-bridge.js', 'utf8');
-  // Playwright's routed socket delivers the test frames as synthetic events.
-  await page.addInitScript({content: bridge.replace('!event.isTrusted || ', '')});
   await page.goto('https://kick.com/creator');
   for (const file of ['theme', 'polish']) await page.addStyleTag({path: 'extension/' + file + '.css'});
 
@@ -153,6 +153,7 @@ try {
     document.body.append(frame);
   });
   const frame = await page.locator('iframe').elementHandle().then(node => node.contentFrame());
+  await frame.waitForURL('https://kick.com/popout/secondary/chat');
   await frame.waitForSelector('#chatroom-messages', {state: 'attached'});
   await frame.evaluate(prepare, {room: 801, channel: 'secondary', url: pusher});
   await frame.waitForFunction(() => window.fixtureSocket.readyState === WebSocket.OPEN);
@@ -160,6 +161,7 @@ try {
     event: action, channel: 'chatrooms.801.v2',
     data: JSON.stringify({user: {slug: 'local_viewer'}, banned_by: moderator, permanent: true})
   }));
+  await frame.waitForFunction(() => window.messagesReceived === 1);
   await card.waitFor();
   assert.equal(await card.locator('.kr-moderation-title').textContent(), 'Banned in secondary');
   assert.equal(await card.locator('.kr-moderation-duration').textContent(), 'Permanent');

@@ -117,7 +117,8 @@ try{
    });
    bar.append(trigger);document.querySelector('.stage').append(bar);
  });
- await page.getByRole('button',{name:'Open multiview',exact:true}).click();const workspace=page.locator('#kr-multi-root');
+ await page.getByRole('button',{name:'Immersion settings',exact:true}).click();
+ await page.getByRole('button',{name:'Multiview',exact:true}).click();const workspace=page.locator('#kr-multi-root');
  const mainGear=page.locator('[data-kr-action=settings]');
  await mainGear.waitFor();
  await mainGear.press('Enter');

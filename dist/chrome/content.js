@@ -3,7 +3,6 @@
   const { api, normalize, channelSlug } = KickRefined;
   if (/^\/popout\/[^/]+\/chat\/?$/.test(location.pathname)) return;
   if (!api?.storage || document.getElementById('kr-root')) return;
-  const compactNumber=new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1}).format;
   const NAVIGATION=1, SIDEBAR=2, MAIN=4, PROFILE=8, PREVIEW=16, DISCOVERY_CARDS=32;
   const ALL=NAVIGATION|SIDEBAR|MAIN|PROFILE;
   const sidebarRowSelector='a[data-testid*="-channel-"]';
@@ -65,7 +64,7 @@
     if(host)scheduleRefresh(MAIN|NAVIGATION|PROFILE);
     channelPanel?.setEnabled(settings.enabled);
     checkouts?.setEnabled(settings.enabled);
-    if(drag?.kind==='clip'&&!drag.fromLibrary&&!drag.item.fromWindow&&(!settings.chatClips||settings.textOnly))endDrag();
+    if(drag?.kind==='clip'&&!drag.fromSearch&&!drag.fromLibrary&&!drag.item.fromWindow&&(!settings.chatClips||settings.textOnly))endDrag();
     nativeSearch?.refresh(settings.enabled);
     if (!settings.enabled) { sidebarPreview?.reset();endDrag(); multi?.close();if(palette?.open)closeSearch(); }
   }
@@ -89,12 +88,9 @@
     shadow = shadowRoot(host);
     const ui = document.createElement('div');
     ui.innerHTML = `
-      <div class="toolbar"><button id="kr-settings" aria-label="Immersion settings" data-tip="Immersion settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="currentColor"/><circle cx="15" cy="17" r="3" fill="currentColor"/></svg><span class="label">Immersion</span><span class="dot"></span></button><button id="kr-switch" class="switcher" aria-label="Switch channel" data-tip="Switch channel · Alt+K"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></svg><kbd class="label">Alt K</kbd></button></div>
+      <div class="toolbar"><button id="kr-settings" aria-label="Immersion settings" data-tip="Immersion settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="currentColor"/><circle cx="15" cy="17" r="3" fill="currentColor"/></svg><span class="label">Immersion</span><span class="dot"></span></button></div>
       <dialog id="settings-dialog" aria-labelledby="settings-title">
-        <div class="header"><div class="mark" aria-hidden="true">i.</div><div><h2 id="settings-title" class="title">Immersion</h2><p class="subtitle">Less noise. More stream.</p></div><button class="close" aria-label="Close settings">×</button></div>
         <div class="settings"></div>
-        <div class="status" id="compat-status"></div><div class="notice" id="save-status" role="status"></div>
-        <div class="footer"><span>LOCAL SETTINGS · NO TELEMETRY<br>Alt+K to switch channels</span><button id="reset">Reset</button></div>
       </dialog>
       <dialog id="switch-dialog" class="palette search-palette" aria-label="Search Kick">
         <div class="search-window-bar" tabindex="0" aria-label="Move search window" title="Drag to move · Arrow keys move · Double-click to center"><span class="search-window-title">Search Kick</span><span class="window-grip" aria-hidden="true">⠿</span><button id="search-center" title="Center and reset size" aria-label="Reset search window">↺</button><button class="close" aria-label="Close channel switcher">×</button></div>
@@ -107,13 +103,6 @@
         <div class="footer"><span id="result-count"></span></div><div class="search-resize" tabindex="0" role="button" aria-label="Resize search window" title="Drag to resize · Arrow keys adjust"></div>
       </dialog>`;
     shadow.append(ui);
-    const multiButton = document.createElement('button');
-    multiButton.className = 'multi-button'; multiButton.setAttribute('aria-label', 'Open multiview'); multiButton.dataset.tip = 'Multiview';
-    multiButton.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
-    shadow.querySelector('#kr-switch').before(multiButton);
-    multiButton.addEventListener('click', () => openMulti());
-    const settingsMulti = document.createElement('button'); settingsMulti.textContent = 'Multiview'; settingsMulti.addEventListener('click', () => openMulti());
-    shadow.querySelector('#settings-dialog .footer').append(settingsMulti);
     support = KickRefinedSupport.create({enabled:settings.enabled});
     channelPage=KickRefinedChannelPage.create({onChange:()=>scheduleRefresh(PROFILE),getProfileMount:tab=>channelPanel?.getProfileMount(tab),onKeydown:handleShortcut,onWatch:row=>watchLibraryVideo(row),onPreview:previewLibraryClip,onPopout:popoutLibraryMedia,onDrag:dragLibraryMedia});
     channelPanel = KickRefinedChannelPanel.create({support,enabled:settings.enabled,onChange:()=>scheduleRefresh(PROFILE),integratedProfile:true});
@@ -161,10 +150,9 @@
     const scopeKeydown=event=>{if(event.key==='Enter'){event.preventDefault();changeSearchFilters({channels:event.target.value.split(',').map(name=>name.trim().replace(/^@/,''))});}};
     for(const type of ['keydown','kick-refined-keydown'])shadow.querySelector('#search-scope').addEventListener(type,scopeKeydown);
 
-    updateForm = KickRefinedUI.settingsForm(shadow.querySelector('.settings'), settings, change);
+    updateForm = KickRefinedUI.settingsForm(shadow.querySelector('.settings'), settings, change, () => openMulti());
     shadow.querySelector('#kr-settings').addEventListener('click', openSettings);
-    shadow.querySelector('#kr-switch').addEventListener('click', openPalette);
-    shadow.querySelector('#reset').addEventListener('click', () => change(normalize()));
+    shadow.querySelector('#reset').addEventListener('click', () => change({...normalize(), pinned: settings.pinned}));
     shadow.querySelector('#channel-search').addEventListener('input', updateSearch);
     shadow.querySelector('#search-more').addEventListener('click',()=>loadSearch(searchRevision,true));
     shadow.querySelector('#channel-search').addEventListener('keydown',navigateSearch);
@@ -314,9 +302,17 @@
     if(!settings.enabled||disposed)return false;
     let item;try{item=libraryPlayers.importItem({...KickRefinedClips.mediaDetails(row),href:row.href,title:row.title,time:0,paused:false,volume:1});const added=await addWorkspaceClip(item,mode);if(!added)item.release();return added;}catch{item?.release();return false;}
   }
-  async function watchResult(row){
-    if(!row)return;if(row.type==='channel'){openMulti(row);return;}
-    let item;try{item=clips.importItem({...KickRefinedClips.mediaDetails(row),href:row.href,title:row.title,time:0,paused:false,volume:1});if(await addWorkspaceClip(item,'alongside'))closeSearch();else item.release();}catch{item?.release();const status=shadow.querySelector('#search-status');status.hidden=false;status.textContent='Could not add this video. Try again.';status.dataset.error='true';}
+  async function watchResult(row, mode = 'alongside') {
+    if (!row) return;
+    if (row.type === 'channel') return openMulti(row);
+    if (await watchLibraryVideo(row, mode)) {
+      closeSearch();
+      return;
+    }
+    const status = shadow.querySelector('#search-status');
+    status.hidden = false;
+    status.textContent = 'Could not add this video. Try again.';
+    status.dataset.error = 'true';
   }
 
   function ensureSearch(){
@@ -382,7 +378,9 @@
   function renderSearchOptions(results){
     const rows=new Map();if(searchQuery?.type==='channels')for(const channel of channels){const row={type:'channel',key:'channel:'+channel.slug,views:null,...channel};if(KickRefinedSearch.fits(row,searchQuery))rows.set(row.key,row);}
     for(const row of searchRows){const local=rows.get(row.key);rows.set(row.key,{...local,...row,link:local?.link||null,section:local?.section||row.section,image:row.image||local?.image||''});}
-    const selectedKey=shown[selected]?.key;shown=(searchQuery?.type==='channels'?KickRefinedSearch.rank([...rows.values()],searchQuery,settings.pinned):[...rows.values()]).slice(0,200);
+    const selectedKey=shown[selected]?.key;shown = searchQuery?.type === 'channels'
+      ? KickRefinedSearch.rank([...rows.values()], searchQuery, settings.pinned).slice(0, KickRefinedSearch.resultLimit)
+      : [...rows.values()];
     const retained=shown.findIndex(row=>row.key===selectedKey);if(retained>=0)selected=retained;
     selected = Math.max(0, Math.min(selected, shown.length - 1));
     const nextOptions=new Map(),pinned=new Set(settings.pinned);
@@ -412,30 +410,25 @@
   }
   function createSearchOption(entry,pinned){
     const {channel}=entry;
-    const option = document.createElement('div');
-    option.className = 'option'; option.setAttribute('role', 'option');
-    option.setAttribute('aria-selected', 'false');
-    option.dataset.kind=channel.type||'channel';
-    option.dataset.live = channel.live;
-    const avatar = document.createElement('span'); avatar.className = 'avatar'+(channel.type!=='channel'?' result-thumbnail':'');
-    const avatarFallback=channel.title.slice(0,2);
-    if (channel.image) {
-      const photo = document.createElement('img'); photo.src = channel.image; photo.alt = `${channel.title} ${channel.type==='channel'?'profile':'preview'}`; photo.decoding = 'async';photo.loading='lazy';photo.referrerPolicy='no-referrer';photo.draggable=false;
-      photo.addEventListener('error', () => { avatar.textContent = avatarFallback; }, { once: true }); avatar.append(photo);
-    } else avatar.textContent = avatarFallback;
-    const info = document.createElement('div'); info.className = 'channel-info';
-    const name = document.createElement('div'); name.className = 'channel-name'; name.textContent = channel.title;
-    const detail = document.createElement('div'); detail.className = 'channel-detail'; detail.textContent = (channel.type==='channel'?[channel.section,channel.category]:[channel.type==='clip'?'Clip':'VOD',channel.slug,channel.creator?`by ${channel.creator}`:null,channel.category,channel.created?new Date(channel.created).toLocaleDateString():null,channel.duration?KickRefinedSearch.duration(channel.duration):null]).filter(Boolean).join(' · ');
-    info.append(name);if(channel.type==='channel'&&channel.streamTitle){const title=document.createElement('div');title.className='result-stream-title';title.textContent=channel.streamTitle;info.append(title);}info.append(detail); option.append(avatar, info);
-    if(channel.type!=='channel'&&channel.duration){const clock=document.createElement('span');clock.className='result-duration';clock.textContent=KickRefinedSearch.duration(channel.duration);avatar.append(clock);}
-    const status = document.createElement('span'); status.className = 'live-status'; status.dataset.live = channel.live;
-    status.textContent = channel.live === 'live' ? Number.isFinite(channel.views)?`Live · ${compactNumber(channel.views)}`:channel.viewers && channel.viewers !== 'LIVE' ? `Live · ${channel.viewers}` : 'Live' : channel.live === 'offline' ? 'Offline' : 'Status unavailable'; option.append(status);
-    if(channel.type!=='channel')status.textContent=channel.views===null?'':compactNumber(channel.views)+' views';
-    if (pinned) { const pin = document.createElement('span'); pin.className = 'pin'; pin.textContent = '★'; option.append(pin); }
+    const option = KickRefinedSearchWindow.optionFor(channel, pinned);
     option.addEventListener('pointermove', () => { if (selected !== entry.index) { selected = entry.index; highlight(false); } });
     option.addEventListener('click', () => go(entry.channel));
     if(channel.type==='channel'){option.draggable=true;option.title='Drag into the workspace to watch together';option.addEventListener('dragstart',event=>startChannelDrag(event,entry.channel,option,true));}
-    if(channel.type==='clip'||channel.type==='vod'){option.draggable=true;option.title='Drag into the workspace';option.addEventListener('dragstart',event=>{const {title,href}=entry.channel,parsed=KickRefinedClips.parseClip(href)||KickRefinedClips.parseVOD(href);if(!parsed)return;event.dataTransfer.effectAllowed='copy';event.dataTransfer.setData('text/uri-list',parsed.href);startClipDrag(event,{...parsed,title,fromSearch:true,commit:async mode=>{let item;try{item=clips.importItem({href:parsed.href,title,time:0,paused:false,volume:1});if(!await addWorkspaceClip(item,mode))item.release();}catch{item?.release();}}});});}
+    if (channel.type === 'clip' || channel.type === 'vod') {
+      option.draggable = true;
+      option.title = 'Drag into the workspace';
+      option.addEventListener('dragstart', event => {
+        const row = entry.channel;
+        const parsed = KickRefinedClips.parseClip(row.href) || KickRefinedClips.parseVOD(row.href);
+        if (!parsed) return;
+        event.dataTransfer.effectAllowed = 'copy';
+        event.dataTransfer.setData('text/uri-list', parsed.href);
+        startClipDrag(event, {
+          ...parsed, title: row.title, fromSearch: true,
+          commit: mode => watchResult(row, mode)
+        });
+      });
+    }
     return option;
   }
   function renderSearchStatus(results){
@@ -550,8 +543,6 @@
 
   function stopTransition() {
     clearInterval(routeTimer); clearTimeout(routeTimeout);
-    shadow?.querySelector('#kr-switch')?.removeAttribute('aria-busy');
-    if (shadow) shadow.querySelector('#kr-switch').dataset.tip = 'Switch channel · Alt+K';
   }
   function restoreImageDrag(img,value){
     if(value===null)img.removeAttribute('draggable');else img.setAttribute('draggable',value);
@@ -633,7 +624,7 @@
     });
   }
   function startClipDrag(event,item){
-    if(!settings.enabled||!item.fromLibrary&&!item.fromWindow&&(!settings.chatClips||settings.textOnly)||!(KickRefinedClips.parseClip(item.href)||KickRefinedClips.parseVOD(item.href)))return;
+    if(!settings.enabled||!item.fromSearch&&!item.fromLibrary&&!item.fromWindow&&(!settings.chatClips||settings.textOnly)||!(KickRefinedClips.parseClip(item.href)||KickRefinedClips.parseVOD(item.href)))return;
     const context=KickRefinedMultiLayout.findContext(),main=context?.main;if(!main)return;
     endDrag();drag={main,kind:'clip',fromSearch:!!item.fromSearch,fromLibrary:!!item.fromLibrary,item,allowed:multi?multi.canAddClip(item.id,context):true,measure:true,x:event?.clientX??item.x??0,y:event?.clientY??item.y??0};
     if(item.fromLibrary)drag.library=event?.composedPath().find(node=>node.id==='kr-channel-library');
@@ -692,9 +683,7 @@
     const slug = channelSlug(link.href, location.origin);
     if (!slug || link.pathname === location.pathname) return;
     stopTransition();
-    shadow?.querySelector('#kr-switch')?.setAttribute('aria-busy', 'true');
-    if (shadow) shadow.querySelector('#kr-switch').dataset.tip = `Opening ${slug}…`;
-    // Feedback only. Never preventDefault, replace the router or delay playback.
+    // Keep route tracking independent of the native navigation.
     routeTimer = setInterval(checkRoute, 150);
     routeTimeout = setTimeout(stopTransition, 10000);
   }
@@ -778,7 +767,7 @@
     clearTimeout(searchTimer);searchService?.destroy();
     searchWindow?.destroy();nativeSearch?.destroy();
     sidebarPreview?.reset();endDrag(); for (const row of draggableRows.keys()) restoreDraggable(row);
-    disposed = true; api.storage.onChanged.removeListener?.(onSettingsChanged); abort.abort(); unsubscribeDOM(); observedSidebar.disconnect(); sidebarObserver.disconnect(); multi?.destroy();
+    disposed = true; settingsObserver?.stop(); abort.abort(); unsubscribeDOM(); observedSidebar.disconnect(); sidebarObserver.disconnect(); multi?.destroy();
     clipPreview?.destroy();libraryPlayers?.destroy();clipBridge?.destroy();clips?.destroy();xPosts?.destroy();mediaCards?.destroy();replyPreviews?.destroy();notices?.destroy();checkouts?.destroy();discovery?.destroy();channelPage?.destroy();channelPanel?.destroy();support?.destroy();clearTimeout(refreshTimer); settingsStore.destroy(); stopTransition();
   }
   function handleShortcut(e) {
@@ -790,19 +779,23 @@
     }
   }
 
-  function onSettingsChanged(changes,area){
-    if(disposed||area!=='local'||!changes.settings)return;
-    settingsStore.accept(changes.settings.newValue);
-  }
+  let settingsObserver;
   async function init() {
-    try { settings = normalize((await (globalThis.KickRefinedThemeSettings||api.storage.local.get('settings'))).settings); } catch { /* Extension defaults also work if storage is temporarily unavailable. */ }
-    settingsStore.accept(settings);apply(); refresh();
+    if (disposed) return;
+    settingsObserver = KickRefined.observeSettings(settingsStore.accept, () => {
+      settingsStore.accept();
+      globalThis.KickRefinedPerf?.count('settings.readErrors');
+    });
+    await settingsObserver.ready;
+    if (disposed) return;
+    apply();
+    refresh();
     sidebarPreview = KickRefinedSidebarPreview.create({signal:abort.signal, enabled:()=>settings.enabled, getChannel:slug=>support.channel(slug)});
-    const sharedMulti = new URL(location.href).searchParams.get('refined-multi');
+    const sharedMulti = KickRefined.parseMultiURL(location.href);
     if (sharedMulti) {
-      const seeds = sharedMulti.split(',').map(s => channelSlug(`/${s}`)).filter(Boolean).slice(0,6);
-      const params = new URL(location.href).searchParams;
-      if (seeds.length) void workspace().then(view=>view?.open([], '', { channels: seeds, layout: params.get('refined-layout'), chat: params.get('refined-chat'), focus: params.get('refined-focus'), chatVisible: params.get('refined-hide-chat') !== '1', focusSize: params.has('immersion-size') ? Number(params.get('immersion-size')) : KickRefined.multiState().focusSize, playerModes:(()=>{try{return JSON.parse(params.get('immersion-players')||'{}');}catch{return {};}})(),playerMode:params.get('immersion-player')==='embed'?'embed':'full',mixAudio: params.get('immersion-mix') === '1', suspendOffscreen: params.get('immersion-suspend') === '1', sizes: (()=>{try{return JSON.parse(params.get('immersion-tiles')||'{}');}catch{return {};}})() }));
+      void workspace().then(view => view?.open([], '', sharedMulti)).catch(() => {
+        globalThis.KickRefinedPerf?.count('workspace.openErrors');
+      });
     }
     unsubscribeDOM=KickRefinedDOM.subscribePage(pageChanged);
     document.addEventListener('load',event=>{
@@ -829,14 +822,26 @@
     window.addEventListener('hashchange',checkRoute,{signal:abort.signal});
     window.navigation?.addEventListener('currententrychange',checkRoute,{signal:abort.signal});
     window.addEventListener('resize',()=>scheduleRefresh(NAVIGATION|SIDEBAR|MAIN),{passive:true,signal:abort.signal});
-    window.addEventListener('pagehide', e => { if (!e.persisted) dispose(); }, { signal: abort.signal });
-    api.storage.onChanged.addListener(onSettingsChanged);
+
   }
+  window.addEventListener('pagehide', event => {
+    if (!event.persisted) dispose();
+  }, {signal: abort.signal});
+
+  let hydrationDeadline;
   function idleInit() {
+    if (disposed) return;
+    hydrationDeadline ??= performance.now() + 5000;
     const main=document.querySelector('main')||document.body;
     const title=document.querySelector('[data-testid="livestream-title"]');
     if(!KickRefinedDOM.isReady(main)||title&&!KickRefinedDOM.isReady(title)){
-      setTimeout(idleInit,100);return;
+      if (performance.now() < hydrationDeadline) {
+        setTimeout(idleInit, 100);
+        return;
+      }
+      // A changed React implementation must not disable the entire extension.
+      void init();
+      return;
     }
     if(document.documentElement.dataset.krChannelPending==='true'){void init();return;}
     if ('requestIdleCallback' in window) requestIdleCallback(init,{timeout:1000});

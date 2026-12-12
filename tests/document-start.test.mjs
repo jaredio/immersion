@@ -21,7 +21,7 @@ test('early theme applies clamped saved preferences when documentElement appears
   const saved=await ctx.context.KickRefinedThemeSettings;
   assert.equal(saved.settings.enabled,false);assert.deepEqual(ctx.root.dataset,{});
   ctx.appear();assert.equal(ctx.root.dataset.krThemePending,'true');await setImmediate();
-  assert.deepEqual(ctx.root.dataset,{krEnabled:'false',krPerformance:'true',krFastChat:'true',krCompact:'true',krHideRecommended:'true',krTextOnly:'true',krAccent:'violet'});
+  assert.deepEqual(ctx.root.dataset,{krEnabled:'false',krPerformance:'false',krFastChat:'true',krCompact:'true',krHideRecommended:'true',krTextOnly:'true',krAccent:'violet'});
   assert.deepEqual([...ctx.values],[['--kr-chat-width','440px'],['--kr-font-size','12px']]);
   assert.equal(ctx.reads(),1);assert.equal(ctx.disconnected(),true);
 });

@@ -3,7 +3,7 @@ import {kickIdleScripts} from './kick-content-scripts.mjs';
 import playwright from 'playwright';
 import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
-import {workspaceFixtures} from './workspace-benchmark-fixture.mjs';
+import {workspaceFixtures, installWorkspaceStorage} from './workspace-benchmark-fixture.mjs';
 
 const engine=process.env.KR_ENGINE||'chromium';
 const cycles=Number(process.env.KR_ENDURANCE_CYCLES||160),minutes=Number(process.env.KR_ENDURANCE_MINUTES||0);
@@ -14,8 +14,8 @@ const scripts=kickIdleScripts(manifest);
 const frameScripts=(await Promise.all(['stream-clock.js','performance.js','player-dom.js','full-player-frame.js','player-controls.js','player-frame.js'].map(file=>readFile(`extension/${file}`,'utf8')))).join('\n');
 const samples=[],started=Date.now(),errors=[];let baseline,initialRenders,loadingGate,releaseLoading,layoutChecks;
 try{
+  await context.addInitScript(installWorkspaceStorage);
   await context.addInitScript(()=>{
-    const values={};window.browser={runtime:{getURL:file=>`https://kick.com/__extension/${file}`},storage:{local:{get:async()=>values,set:async patch=>Object.assign(values,patch)}}};
     window.observed={mutation:new Set(),resize:new Map()};
     const Mutation=MutationObserver,Resize=ResizeObserver;
     window.MutationObserver=class extends Mutation{observe(...args){observed.mutation.add(this);return super.observe(...args);}disconnect(){observed.mutation.delete(this);return super.disconnect();}};

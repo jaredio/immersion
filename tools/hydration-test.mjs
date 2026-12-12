@@ -59,6 +59,13 @@ try{
     KickRefinedPlayerControls.sync(document.getElementById('readiness-player'),options);
   });
   assert.equal(await page.locator('#readiness-player [data-kr-unified-row]').count(),1);
+  // A page without React markers must eventually regain the extension toolbar.
+  await page.reload();
+  if (engine === 'firefox') {
+    const manifest = JSON.parse(await readFile('dist/firefox/manifest.json', 'utf8'));
+    for (const file of kickIdleScripts(manifest)) await page.addScriptTag({path: 'extension/' + file});
+  }
+  await page.locator('#kr-root').waitFor({state: 'attached', timeout: 9000});
   assert.deepEqual(errors,[]);
   console.log(engine+': delayed hydration blocks DOM enhancements and player chrome until native surfaces are ready');
 }finally{await context.close();await browser?.close();}

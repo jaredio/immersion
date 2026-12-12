@@ -58,5 +58,77 @@
       destroy() { disposed = true;api?.storage?.onChanged?.removeListener?.(changed); return flush(); }
     };
   }
-  globalThis.KickRefinedMultiSession = Object.freeze({create});
+  // Keep the picker and its pending actions independent of player rendering.
+  function bindPicker({$, scope, store, getState, onLoad, onSave, notice}) {
+    const picker = $('#multi-sessions');
+    const nameField = $('#multi-name');
+    const save = $('#multi-save');
+    const remove = $('#multi-delete');
+    let sessions = [], signature = '', busy = false;
+
+    function updateButtons() {
+      save.disabled = busy;
+      remove.disabled = busy || !picker.value;
+      for (const button of [save, remove]) button.setAttribute('aria-busy', String(busy));
+    }
+
+    function update(next) {
+      sessions = next;
+      const key = JSON.stringify(next.map(({id, name}) => [id, name]));
+      if (key !== signature) {
+        const selected = picker.value;
+        picker.replaceChildren(new Option('Saved sessions…', ''),
+          ...next.map(({name, id}) => new Option(name, id)));
+        picker.value = next.some(item => item.id === selected) ? selected : '';
+        signature = key;
+      }
+      updateButtons();
+    }
+
+    async function mutate(action, pending, success, failure) {
+      busy = true;
+      updateButtons();
+      notice(pending);
+      try {
+        const next = await action();
+        if (scope.disposed) return;
+        update(next);
+        notice(success);
+        return true;
+      } catch {
+        if (!scope.disposed) notice(failure);
+        return false;
+      } finally {
+        busy = false;
+        if (!scope.disposed) updateButtons();
+      }
+    }
+
+    scope.listen(save, 'click', async () => {
+      if (busy) return;
+      const name = nameField.value.trim().slice(0, 48);
+      const state = KickRefined.multiState(getState());
+      if (!name || !state.channels.length) return notice('Add a stream and name this session before saving.');
+      const id = sessions.find(item => item.name === name)?.id || crypto.randomUUID();
+      const saved = await mutate(() => store.upsertSession({id, name, state}),
+        'Saving session...', 'Saved “' + name + '”.', 'Could not save this session.');
+      if (saved && !scope.disposed) onSave();
+    });
+    scope.listen(picker, 'change', () => {
+      updateButtons();
+      const session = sessions.find(item => item.id === picker.value);
+      if (!session) return;
+      nameField.value = session.name;
+      onLoad(KickRefined.multiState(session.state));
+      notice('Loaded “' + session.name + '”.');
+    });
+    scope.listen(remove, 'click', () => {
+      const id = picker.value;
+      if (busy || !id) return;
+      void mutate(() => store.deleteSession(id),
+        'Deleting session...', 'Saved session deleted.', 'Could not delete this session.');
+    });
+    return {update};
+  }
+  globalThis.KickRefinedMultiSession = Object.freeze({create, bindPicker});
 })();

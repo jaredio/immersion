@@ -1,3 +1,4 @@
+import {runPython} from './python.mjs';
 import { mkdir, writeFile, copyFile, readdir, rm, readFile } from 'node:fs/promises';
 import {releaseFiles} from './release-files.mjs';
 import {contentFeatureResources} from './kick-content-scripts.mjs';
@@ -70,8 +71,7 @@ for (const target of ['chrome', 'firefox']) {
   await writeFile(path.join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   console.log(`Built dist/${target}`);
 }
-// Python's standard library creates the ZIPs without extra packaging dependencies.
-const { spawnSync } = await import('node:child_process');
-const zip = spawnSync('python', [path.join(root, 'tools', 'package.py')], { cwd: root, encoding: 'utf8',input:JSON.stringify(releasePlan) });
-if (zip.status !== 0) throw new Error(zip.stderr || 'ZIP packaging failed');
-console.log(zip.stdout.trim());
+const output = runPython([path.join(root, 'tools', 'package.py')], {
+  cwd: root, input: JSON.stringify(releasePlan)
+});
+console.log(output.trim());

@@ -164,6 +164,14 @@ try{
  await cancelBack(remote);
  const from=await remote.boundingBox(),main=await page.locator('main').boundingBox();await page.mouse.move(from.x+30,from.y+20);await page.mouse.down();await page.mouse.move(from.x+90,from.y+20,{steps:6});await page.mouse.move(main.x+180,main.y+120,{steps:10});await page.locator('#kr-multi-drop').waitFor();assert.equal(await palette.evaluate(node=>node.matches(':modal')),false,'the modal no longer blocks dropping on the workspace');assert.equal(await page.locator('#kr-multi-root').count(),0,'drag preview does not start players');await page.mouse.up();
  const multi=page.locator('#kr-multi-root');await multi.locator('iframe[name="kick-refined-full:remotehost"],iframe[src*="player.kick.com/remotehost"]').waitFor();assert.equal(new URL(page.url()).pathname,'/aurora','dragging never navigates away from the current stream');await palette.waitFor({state:'hidden'});await multi.getByRole('button',{name:'Close multiview',exact:true}).click();
+ // Search should remain usable when both chat-media preferences suppress chat cards.
+ const settingsTarget = engine === 'chromium' ? context.serviceWorkers()[0] : page;
+ await settingsTarget.evaluate(async () => {
+   const local = (globalThis.browser || chrome).storage.local;
+   const {settings} = await local.get('settings');
+   await local.set({settings: {...settings, chatClips: false, textOnly: true}});
+ });
+ await page.waitForFunction(() => document.documentElement.dataset.krTextOnly === 'true');
  for(const [query,title,kind]of [['clips:cobbruvs','Road trip one','clip'],['vods:xqc','Road trip recording','vod']]){
   await page.keyboard.press('Alt+k');await input.fill(query);const result=palette.locator('#channel-results').getByRole('option').filter({hasText:title});await result.waitFor();const before=requests.filter(url=>(url.includes('/api/v2/clips/')||url.includes('/api/v1/video/'))||url.includes('/videos/'+vod)).length;await cancelBack(result);
   const source=await result.boundingBox(),target=await page.locator('main').boundingBox();await page.mouse.move(source.x+30,source.y+20);await page.mouse.down();await page.mouse.move(source.x+90,source.y+20,{steps:6});await page.mouse.move(target.x+180,target.y+120,{steps:10});await page.locator('#kr-multi-drop').waitFor();assert.equal(requests.filter(url=>(url.includes('/api/v2/clips/')||url.includes('/api/v1/video/'))||url.includes('/videos/'+vod)).length,before,'dragging does not fetch playback metadata');await page.mouse.up();await palette.waitFor({state:'hidden'});
@@ -172,6 +180,10 @@ try{
  }
  // Recorded media also works without dragging.
  await page.keyboard.press('Alt+k');await input.fill('clips:cobbruvs');await palette.locator('#channel-results').getByRole('option').filter({hasText:'Road trip one'}).waitFor();await input.press('Shift+Enter');await palette.waitFor({state:'hidden'});await multi.locator('.multi-tile[data-kind=clip]').waitFor();await multi.getByRole('button',{name:'Close multiview',exact:true}).click();
+ if (engine === 'chromium') {
+   const stored = await settingsTarget.evaluate(() => chrome.storage.local.get('multiview'));
+   assert.ok(stored.multiview.channels.includes('remotehost'), 'temporary playback preserves the last stream workspace');
+ }
  // A clip and recording must keep independent decoders, including across popout.
  async function dragMedia(query,title){
   await page.keyboard.press('Alt+k');await input.fill(query);const result=palette.locator('#channel-results').getByRole('option').filter({hasText:title});await result.waitFor();const a=await result.boundingBox(),b=await page.locator('main').boundingBox();await page.mouse.move(a.x+30,a.y+20);await page.mouse.down();await page.mouse.move(a.x+90,a.y+20,{steps:6});await page.mouse.move(b.x+180,b.y+120,{steps:10});await page.locator('#kr-multi-drop').waitFor();await page.mouse.up();await palette.waitFor({state:'hidden'});

@@ -1,6 +1,6 @@
 /* Preference/theme sync for native popout chat. No toolbar or multiview recursion. */
 (() => {
-  const { api, normalize } = KickRefined;
+  const { normalize } = KickRefined;
   let current,disposed=false;
   let clips;
   // Only our embedded chat has a channel picker supplied by the parent.
@@ -73,10 +73,8 @@
     syncHeader();
     root.style.setProperty('--kr-font-size', `${s.fontSize}px`);
   }
-  (globalThis.KickRefinedThemeSettings||api.storage.local.get('settings')).then(data => apply(data.settings)).catch(() => apply());
-  const onSettingsChanged=(changes,area)=>{if(area==='local'&&changes.settings)apply(changes.settings.newValue);};
-  api.storage.onChanged.addListener(onSettingsChanged);
+  const preferences = KickRefined.observeSettings(apply, () => apply());
   const observer = new MutationObserver(() => { if (current && document.documentElement.dataset.krEnabled !== String(current.enabled)) apply(current); });
   if (document.documentElement) observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kr-enabled'] });
-  window.addEventListener('pagehide',event=>{if(!event.persisted&&!disposed){disposed=true;panelObserver.disconnect();unsubscribeHeader?.();markTitle(null);api.storage.onChanged.removeListener?.(onSettingsChanged);bridge.destroy();clips.destroy();xPosts.destroy();mediaCards.destroy();replyPreviews.destroy();observer.disconnect();}});
+  window.addEventListener('pagehide',event=>{if(!event.persisted&&!disposed){disposed=true;panelObserver.disconnect();unsubscribeHeader?.();markTitle(null);preferences.stop();bridge.destroy();clips.destroy();xPosts.destroy();mediaCards.destroy();replyPreviews.destroy();observer.disconnect();}});
 })();

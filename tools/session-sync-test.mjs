@@ -36,7 +36,7 @@ try{
   const dialogs=pages.map(page=>page.locator('#kr-root #settings-dialog'));
   const popup=await context.newPage();await popup.goto(worker.url().replace(/\/[^/]*$/,'/popup.html'));
   await popup.locator('#accent').waitFor();
-  await Promise.all([dialogs[0].locator('#chatWidth').fill('400'),popup.locator('#accent').selectOption('blue'),dialogs[1].locator('#hideRecommended').check()]);
+  await Promise.all([dialogs[0].locator('#chatWidth').fill('400'),popup.getByRole('radio',{name:'Ice blue'}).check(),dialogs[1].locator('#hideRecommended').check()]);
   await popup.waitForFunction(async()=>{const {settings}=await chrome.storage.local.get('settings');return settings?.chatWidth===400&&settings?.accent==='blue'&&settings?.hideRecommended===true;});
   assert.equal(await dialogs[0].locator('#chatWidth').inputValue(),'400');
   console.log('PASS installed Chromium: cross-tab sessions, stable selection, and concurrent popup/tab settings patches');

@@ -81,3 +81,26 @@ test('failed saves roll back only the failed patch while later optimistic edits 
   assert.equal(latest.accent,'mint');assert.equal(latest.fontSize,18);assert.equal(errors,1);await new Promise(resolve=>setImmediate(resolve));
   replies.shift()({ok:true,settings:{accent:'mint',fontSize:18}});await second;assert.equal(latest.fontSize,18);await store.destroy();
 });
+
+test('new settings win over a stale initial read and listeners are released', async () => {
+  let listener, resolveRead;
+  const storage = {
+    local: {get: () => new Promise(resolve => { resolveRead = resolve; })},
+    onChanged: {
+      addListener(fn) { listener = fn; },
+      removeListener(fn) { assert.equal(fn, listener); listener = null; }
+    }
+  };
+  const ctx = await setup({chrome: {storage}});
+  const updates = [];
+  const observer = ctx.KickRefined.observeSettings(value => updates.push(value));
+  await Promise.resolve();
+  listener({settings: {newValue: {enabled: false}}}, 'local');
+  resolveRead({settings: {enabled: true}});
+  await observer.ready;
+  assert.deepEqual(updates, [{enabled: false}]);
+  listener({settings: {}}, 'local');
+  assert.equal(updates.at(-1), undefined);
+  observer.stop();
+  assert.equal(listener, null);
+});

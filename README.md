@@ -59,7 +59,9 @@ Requires Firefox 142 or newer. This development install lasts until Firefox rest
 
 </details>
 
-You'll find **Immersion** at the bottom of Kick's sidebar. Make it yours from there. To apply an update, reload the extension and refresh Kick.
+Open **Immersion** at the bottom of Kick's sidebar to adjust **Appearance**, **Chat**, or **Privacy**. The **Multiview** button is at the bottom of that menu. You can also drag a channel onto the player to watch together.
+
+**Lean chat** is off by default. Enable it under **Chat** for instant scrolling and reduced motion. Updates preserve your saved preferences. To apply an update, reload the extension and refresh Kick.
 
 ## Made to be yours
 

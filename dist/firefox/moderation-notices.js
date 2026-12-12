@@ -208,7 +208,8 @@
     if (!data || data.kind === 'clear') return;
     syncChatSurface();
     syncRestriction(data);
-    if (popout && window !== window.top && window.name === 'kick-refined-chat') {
+    if (popout && window !== window.top &&
+        (window.frameElement?.getAttribute('name') || window.name) === 'kick-refined-chat') {
       window.parent.postMessage({type: eventName, detail: event.detail}, location.origin);
     } else show(data);
   }

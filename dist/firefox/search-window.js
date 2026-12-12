@@ -25,5 +25,56 @@
     scope.listen(window,'resize',()=>{finish();if(mode==='docked')positionDock();else if(bounds)apply(bounds);});scope.listen(window,'scroll',scheduleDock,{capture:true,passive:true});scope.listen(window,'blur',finish);scope.listen(dialog,'close',()=>{finish();positionFrame?.();positionFrame=null;});scope.defer(finish);
     return {get mode(){return mode;},open(){setMode('floating');anchor=null;floatingBounds?apply(floatingBounds):center();},dock(input){setMode('docked');anchor=input;positionDock();},refresh:positionDock,destroy:()=>scope.dispose()};
   }
-  globalThis.KickRefinedSearchWindow=Object.freeze({create});
+  const compactNumber=new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1}).format;
+  function optionFor(channel, pinned) {
+    function element(className, text, tag = 'span') {
+      const node = document.createElement(tag);
+      node.className = className;
+      if (text) node.textContent = text;
+      return node;
+    }
+    const media = channel.type !== 'channel';
+    const option = element('option', '', 'div');
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', 'false');
+    option.dataset.kind = channel.type || 'channel';
+    option.dataset.live = channel.live;
+    const avatar = element(media ? 'avatar result-thumbnail' : 'avatar');
+    const fallback = channel.title.slice(0, 2);
+    if (channel.image) {
+      const photo = document.createElement('img');
+      photo.src = channel.image;
+      photo.alt = channel.title + (media ? ' preview' : ' profile');
+      photo.decoding = 'async';
+      photo.loading = 'lazy';
+      photo.referrerPolicy = 'no-referrer';
+      photo.draggable = false;
+      photo.addEventListener('error', () => { avatar.textContent = fallback; }, {once: true});
+      avatar.append(photo);
+    } else avatar.textContent = fallback;
+
+    const info = element('channel-info', '', 'div');
+    info.append(element('channel-name', channel.title, 'div'));
+    if (!media && channel.streamTitle) info.append(element('result-stream-title', channel.streamTitle, 'div'));
+    const duration = media && channel.duration ? KickRefinedSearch.duration(channel.duration) : '';
+    const details = media ? [
+      channel.type === 'clip' ? 'Clip' : 'VOD', channel.slug,
+      channel.creator && 'by ' + channel.creator, channel.category,
+      channel.created && new Date(channel.created).toLocaleDateString(), duration
+    ] : [channel.section, channel.category];
+    info.append(element('channel-detail', details.filter(Boolean).join(' · '), 'div'));
+    if (duration) avatar.append(element('result-duration', duration));
+
+    const status = element('live-status');
+    status.dataset.live = channel.live;
+    if (media) status.textContent = channel.views == null ? '' : compactNumber(channel.views) + ' views';
+    else if (channel.live === 'live') {
+      const viewers = Number.isFinite(channel.views) ? compactNumber(channel.views) : channel.viewers;
+      status.textContent = viewers && viewers !== 'LIVE' ? 'Live · ' + viewers : 'Live';
+    } else status.textContent = channel.live === 'offline' ? 'Offline' : 'Status unavailable';
+    option.append(avatar, info, status);
+    if (pinned) option.append(element('pin', '★'));
+    return option;
+  }
+  globalThis.KickRefinedSearchWindow = Object.freeze({create, optionFor});
 })();

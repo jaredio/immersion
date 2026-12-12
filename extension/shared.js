@@ -3,7 +3,7 @@
   const compactNumber=new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1}).format;
   const defaults = Object.freeze({
     enabled: true,
-    performance: true,
+    performance: false,
     fastChat: false,
     blockTelemetry: true,
     diagnostics: false,
@@ -86,6 +86,30 @@
     if (!state.chatVisible) url.searchParams.set('refined-hide-chat', '1');
     return url.href;
   }
+  function parseMultiURL(href) {
+    const params = new URL(href).searchParams;
+    const channels = params.get('refined-multi');
+    if (!channels) return null;
+    function readMap(key) {
+      try { return JSON.parse(params.get(key) || '{}'); }
+      catch { return {}; }
+    }
+    const state = multiState({
+      channels: channels.split(','),
+      layout: params.get('refined-layout'),
+      chat: params.get('refined-chat'),
+      focus: params.get('refined-focus'),
+      chatVisible: params.get('refined-hide-chat') !== '1',
+      focusSize: params.has('immersion-size') ? Number(params.get('immersion-size')) : undefined,
+      playerModes: readMap('immersion-players'),
+      playerMode: params.get('immersion-player'),
+      mixAudio: params.get('immersion-mix') === '1',
+      suspendOffscreen: params.get('immersion-suspend') === '1',
+      sizes: readMap('immersion-tiles')
+    });
+    return state.channels.length ? state : null;
+  }
+
   function channelDetails(data,slug){
     if(!data||typeof data!=='object'||typeof data.slug!=='string'||data.slug.toLowerCase()!==slug)return null;
     const text=value=>typeof value==='string'?value.trim().slice(0,600):'';
@@ -146,5 +170,28 @@
     }));
     return featureLoads.get(file);
   }
-  globalThis.KickRefined = Object.freeze({loadFeature, defaults, normalize, channelSlug, api, chatEmbedCSS, chatEmbedMessage, multiState, multiURL, channelDetails, readText, videoChannelID, vodThumbnail });
+  // Subscribe before reading. A newer change always wins over an in-flight read.
+  function observeSettings(accept, onError = () => {}) {
+    const {storage} = api;
+    let changed = false, stopped = false;
+    function receive(changes, area) {
+      if (stopped || area !== 'local' || !changes.settings) return;
+      changed = true;
+      accept(changes.settings.newValue);
+    }
+    storage.onChanged.addListener(receive);
+    const ready = Promise.resolve().then(() => storage.local.get('settings')).then(
+      result => { if (!changed && !stopped) accept(result.settings); },
+      error => { if (!changed && !stopped) onError(error); }
+    );
+    return {
+      ready,
+      stop() {
+        stopped = true;
+        storage.onChanged.removeListener?.(receive);
+      }
+    };
+  }
+
+  globalThis.KickRefined = Object.freeze({observeSettings, loadFeature, defaults, normalize, channelSlug, api, chatEmbedCSS, chatEmbedMessage, multiState, multiURL, parseMultiURL, channelDetails, readText, videoChannelID, vodThumbnail });
 })();

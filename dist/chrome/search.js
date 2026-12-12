@@ -1,5 +1,6 @@
 /* Public Kick search with bounded requests, explicit query syntax and no API keys. */
 (() => {
+  const resultLimit = 200;
   const slug=value=>typeof value==='string'&&/^[a-z0-9_]{1,40}$/i.test(value)?value.toLowerCase():'';
   const alias=(values,key)=>Object.hasOwn(values,key)?values[key]:null;
   function parse(input='',{allowUnscoped=false}={}){
@@ -74,7 +75,7 @@
         rows.push({key:'channel:'+name,type:'channel',slug:name,title:text(item.user?.username)||name,image:image(item.user?.profilePic||item.user?.profile_pic),href:`https://kick.com/${name}`,category:text(item.livestream?.categories?.[0]?.name||item.recentCategories?.[0]?.name||item.recent_categories?.[0]?.name,100),streamTitle:text(item.livestream?.session_title),live:live===true?'live':live===false||item.livestream===null?'offline':'unknown',views:count(item.livestream?.viewer_count),section:'Kick search'});
       }else if(type==='clips'){
         if(!/^clip_[a-z0-9]{26}$/i.test(item.id)||item.is_private||item.privacy&&item.privacy!=='public'||slug(item.channel?.slug)&&slug(item.channel.slug)!==channel)continue;
-        rows.push({key:'clip:'+item.id,type:'clip',slug:channel,title:text(item.title)||'Untitled clip',image:image(item.thumbnail_url),href:`https://kick.com/${channel}/clips/${item.id}`,category:text(item.category?.name,100),creator:slug(item.creator?.slug||item.creator?.username),views:count(item.views??item.view_count),duration:count(Math.floor(item.duration)),created:Date.parse(item.created_at)||0});
+        rows.push({key:'clip:'+item.id,type:'clip',slug:channel,title:text(item.title)||'Untitled clip',image:image(item.thumbnail_url),href:`https://kick.com/${channel}/clips/${item.id}`,category:text(item.category?.name,100),creator:slug(item.creator?.slug||item.creator?.username),views:count(item.views??item.view_count),duration:typeof item.duration === 'number' ? count(Math.floor(item.duration)) : count(item.duration),created:Date.parse(item.created_at)||0});
       }else{throw Error('Unsupported search response.');
       }
     }return rows;
@@ -227,7 +228,7 @@
       }catch{if(controller.signal.aborted)return;failures++;item.failed=true;}}}));
       if(controller.signal.aborted)throw new DOMException('Cancelled','AbortError');if(failures===tasks.length&&tasks.length&&!current.rows.size)throw Error('Kick search is unavailable. Try again.');
       const rows=[...current.rows.values()].filter(row=>fits(row,q)).sort((a,b)=>q.sort==='views'?(b.views??-1)-(a.views??-1):b.created-a.created);
-      return {rows,more:current.progress.some(item=>!item.done&&!item.failed&&item.pages<10&&item.loaded<200),failedChannels:current.progress.filter(item=>item.failed).map(item=>item.channel),warning:current.progress.some(item=>item.failed)?'Some channels could not be loaded.':''};
+      return {rows:rows.slice(0, resultLimit),more:rows.length < resultLimit && current.progress.some(item=>!item.done&&!item.failed&&item.pages<10&&item.loaded<200),failedChannels:current.progress.filter(item=>item.failed).map(item=>item.channel),warning:current.progress.some(item=>item.failed)?'Some channels could not be loaded.':''};
     }
     async function recordings(channel){
       if(disposed||!slug(channel))throw Error('Recordings unavailable.');
@@ -251,5 +252,5 @@
     }
     return {search,recordings,cancel,destroy(){disposed=true;cancel();state=null;}};
   }
-  globalThis.KickRefinedSearch=Object.freeze({parse,serialize,rank,normalize,fits,image,duration,create,clipPager});
+  globalThis.KickRefinedSearch=Object.freeze({resultLimit,parse,serialize,rank,normalize,fits,image,duration,create,clipPager});
 })();

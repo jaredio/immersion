@@ -33,7 +33,10 @@
     for(const selector of [channelArt,defaultArt,offlineArt,'img[src],img[srcset]']){
       for(const banner of found){
         const image=banner.querySelector(selector);
-        const url=image?.currentSrc||image?.src;
+        // currentSrc may still refer to the previous banner until the new image loads.
+        const url = image?.srcset || image?.closest?.('picture')
+          ? image.currentSrc || image.src
+          : image?.src || image?.currentSrc;
         if(url)return url;
       }
     }

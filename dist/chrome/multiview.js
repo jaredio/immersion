@@ -9,16 +9,18 @@
       KickRefinedMultiView.create({onKeydown,onPosition:schedulePosition});
     let accentKey=null,accentValue='',appliedVisualKey='';
     function playerAccent(){const key=document.documentElement.dataset.krAccent||'mint';if(key!==accentKey){accentKey=key;accentValue=getComputedStyle(document.documentElement).getPropertyValue('--kr-accent').trim();}return accentValue;}
-    const viewKeys={chat:'',sessions:'',suggestions:''};
-    let state = multiState(), sessions = [], audio = new Set(), active = false, destroyed = false, context = null, native = null, toolbarHidden = false;
+    const viewKeys={chat:'',suggestions:''};
+    let state = multiState(), audio = new Set(), active = false, destroyed = false, context = null, native = null, toolbarHidden = false;
     let activationRevision=0;
-    let railDirty = true, catalog = new Map(),sessionBusy=false,metadataFrame=0,previewMuted=false;
+    let railDirty = true, catalog = new Map(),metadataFrame=0,previewMuted=false;
     const lifetime=KickRefinedLifetime.create();let workspaceScope=null,nativeVideoScope=null,wiredVideo=null;
     const tiles = new Map();
     const nativeStyles=KickRefinedMultiLayout.createStyles(),{style,restoreStyles,pruneStyles,originalStyle}=nativeStyles;
     const findContext=KickRefinedMultiLayout.findContext;
     const chat=KickRefinedMultiChat.create({scope:lifetime,getContext:()=>context,getState:()=>state,getCatalog:()=>catalog,selectedChat,chatChannels,style,originalStyle,panel,$,decorate});
     const clipTiles=new Map();let clipFocus='',clipReturn=null,retainedChat='';
+    // A clip opened from the channel page borrows the workspace until the user edits it.
+    let previousWorkspace = null;
     const focusKey=()=>clipFocus||state.focus;
     const tileCount=()=>state.channels.length+clipTiles.size;
     function selectedChat(){return clipTiles.size?retainedChat||state.chat:state.chat;}
@@ -34,7 +36,14 @@
     });
     const channelDirectory=KickRefinedMultiDirectory.create({scope:lifetime,getState:()=>state,getCatalog:()=>catalog,getContext:()=>context,getPlayer:slug=>tiles.get(slug)?.player,channelPanel,metadata,directory,shadow,$,onKeydown,onWatchProfileVideo,onPreviewProfileClip,onPopoutProfileMedia,onDragProfileMedia,onPosition:schedulePosition});
     const startup=KickRefinedMultiStartup.create();
-    const sessionStore=KickRefinedMultiSession.create({onError:()=>{if(!destroyed)notice('Could not save this workspace.');},onSessions:next=>{sessions=next;if(active&&!destroyed)render();}});
+    const sessionStore = KickRefinedMultiSession.create({
+      onError: () => { if (!destroyed) notice('Could not save this workspace.'); },
+      onSessions: next => sessionPicker.update(next)
+    });
+    const sessionPicker = KickRefinedMultiSession.bindPicker({
+      $, scope: lifetime, store: sessionStore, getState: () => state,
+      onLoad: loadSession, onSave: persist, notice
+    });
     const playerBus=KickRefinedMultiPlayerBus.create({
       isActive:()=>active,
       onReady:tile=>command(tile,!audio.has(tile.slug),{force:true}),
@@ -56,7 +65,7 @@
     const loaded=sessionStore.load().then(data=>{
       if(destroyed)return;
       listeningVolume=data.multiVolume||1;savedVolume=data.savedVolume;
-      toolbarHidden=data.multiToolbarHidden;state=data.multiview;sessions=data.multiSessions;
+      toolbarHidden=data.multiToolbarHidden;state=data.multiview;sessionPicker.update(data.multiSessions);
       updateToolbar();
     });
     function notice(text='') { $('#multi-notice').textContent=text; }
@@ -66,11 +75,18 @@
       toolbarToggle.setAttribute('aria-label',label);toolbarToggle.setAttribute('aria-expanded',String(!toolbarHidden));
       decorate(toolbarToggle,'chevron',label);schedulePosition();
     }
-    lifetime.listen(toolbarToggle,'click',()=>{toolbarHidden=!toolbarHidden;updateToolbar();persist();});
+    lifetime.listen(toolbarToggle,'click',()=>{toolbarHidden=!toolbarHidden;updateToolbar();persistPreferences();});
     updateToolbar();
+    function persistPreferences() {
+      sessionStore.save({
+        multiVolume: listeningVolume,
+        multiToolbarHidden: toolbarHidden,
+        multiview: previousWorkspace || state
+      });
+    }
     function persist() {
-      const snapshot = { multiVolume:listeningVolume, multiview:state, multiToolbarHidden:toolbarHidden };
-      sessionStore.save(snapshot);
+      previousWorkspace = null;
+      persistPreferences();
     }
     function canonical(input) {
       const value=input.trim();
@@ -214,7 +230,7 @@
     function acceptAudioIntent(tile,muted,volume){
       if(!Number.isFinite(volume)||volume<0||volume>1)return;
       tile.volume=volume;if(volume>0){tile.lastVolume=volume;if(!state.mixAudio){listeningVolume=volume;savedVolume=true;}}
-      if(!state.mixAudio)audio.clear();if(!muted&&volume>0)audio.add(tile.slug);else audio.delete(tile.slug);tile.lastSettings='';syncAudio();persist();
+      if(!state.mixAudio)audio.clear();if(!muted&&volume>0)audio.add(tile.slug);else audio.delete(tile.slug);tile.lastSettings='';syncAudio();persistPreferences();
     }
     function syncNativeChrome(tile){
       const video=nativeVideo();tile.lifecycle.status({hasVideo:!!video,readyState:video?.readyState||0,playing:!!video&&!video.paused&&!video.ended},{live:catalog.get(tile.slug)?.live});attr(tile.card,'data-player-state',tile.lifecycle.phase);
@@ -379,7 +395,7 @@
     function streamAction(action,tile){
       const slug=tile.slug;
       if(action==='profile')return channelDirectory.select(slug,'home');
-      if(action==='persist')return persist();
+      if(action==='persist')return persistPreferences();
       if(action==='focus')return focusStream(slug);
       if(action==='listen')return selectAudio(slug);
       if(action==='volume'){
@@ -444,20 +460,18 @@
       }
       if(select.value!==selectedChat())select.value=selectedChat();
       hideChannelInfo();chat.render();syncAudio();updateTabTitle();channelDirectory.render();schedulePosition();
-      const saved=$('#multi-sessions'),sessionsKey=JSON.stringify(sessions.map(session=>[session.id,session.name]));
-      if(viewKeys.sessions!==sessionsKey){viewKeys.sessions=sessionsKey;const choice=saved.value;saved.replaceChildren(new Option('Saved sessions…',''),...sessions.map(session=>new Option(session.name,session.id)));saved.value=sessions.some(session=>session.id===choice)?choice:'';}
-      $('#multi-save').disabled=sessionBusy;$('#multi-delete').disabled=sessionBusy||saved.value==='';
       const suggestions=[...catalog.keys()],suggestionsKey=suggestions.join(',');
       if(viewKeys.suggestions!==suggestionsKey){viewKeys.suggestions=suggestionsKey;$('#multi-suggestions').replaceChildren(...suggestions.map(slug=>new Option(slug,slug)));}
 
     }
-    async function activate(seeds=[],current='',shared=null,fresh=false) {
+    async function activate(seeds=[],current='',shared=null,fresh=false,temporary=false) {
       const revision=activationRevision,path=location.pathname;
       await loaded;if(destroyed||revision!==activationRevision||path!==location.pathname)return false;
       const profileSelection=!active?channelPanel?.profileSelection:null;
       if(!active){
         context=findContext();if(!context)return false;
         $('.multi-options').hidden=true;$('#multi-manage').setAttribute('aria-expanded','false');$('#multi-add').value='';$('#multi-share-url').hidden=true;notice();
+        if (temporary) previousWorkspace = multiState(state);
         if(shared)state=multiState(shared);else if(fresh)state=multiState({channels:current?[current]:[]});else if(current)state=multiState({...state,channels:[current,...state.channels.filter(s=>s!==current)].slice(0,6)});
         workspaceScope=lifetime.child();workspaceScope.defer(()=>titleObserver.disconnect());workspaceScope.defer(()=>resize.disconnect());active=true;singleTitle=document.title;titleObserver.observe(document.head,{childList:true,subtree:true,characterData:true});
         context.main.prepend(host);updateWorkspaceFullscreen();
@@ -466,14 +480,19 @@
       } else if(shared){discardClips();state=multiState(shared);audio.clear();}
       for(const slug of seeds)if(!state.channels.includes(slug))add(slug,{deferRender:true});
       if(profileSelection&&state.channels.includes(profileSelection.slug))channelDirectory.select(profileSelection.slug,profileSelection.tab,{reveal:false});
-      render();if(state.layout==='focus'&&!state.mixAudio&&tiles.has(focusKey()))selectAudio(focusKey(),{enable:true});persist();
+      render();if(state.layout==='focus'&&!state.mixAudio&&tiles.has(focusKey()))selectAudio(focusKey(),{enable:true});
+      if (!temporary) persist();
       return true;
     }
     function close({restorePlayback=true}={}) {
       activationRevision++;
-      if(!active)return;fullscreen.close();finishResize();sessionStore.flush();channelDirectory.reset();active=false;viewKeys.chat=viewKeys.sessions=viewKeys.suggestions='';layoutScheduler.cancel();resize.disconnect();
+      if(!active)return;fullscreen.close();finishResize();sessionStore.flush();channelDirectory.reset();active=false;viewKeys.chat=viewKeys.suggestions='';layoutScheduler.cancel();resize.disconnect();
       workspaceScope?.dispose();workspaceScope=null;nativeVideoScope=null;wiredVideo=null;nativeStatusFrame=0;titleFrame=metadataFrame=0;chat.reset();
       for(const tile of clipTiles.values()){tile.scope.dispose();}clipTiles.clear();clipFocus='';retainedChat='';if(clipReturn){state.layout=clipReturn.layout;state.focus=clipReturn.focus;clipReturn=null;}
+      if (previousWorkspace) {
+        state = previousWorkspace;
+        previousWorkspace = null;
+      }
       for(const tile of tiles.values())tile.scope.dispose();tiles.clear();
       const video=context?.player?.querySelector('video');if(document.fullscreenElement===context?.main)document.exitFullscreen().catch(()=>{});
       globalThis.KickRefinedPlayerControls?.clear(context?.player);restoreStyles();restoreChannelInfo();if(context?.player)delete context.player.dataset.krNativePlayer;
@@ -547,10 +566,24 @@
         else await target.requestFullscreen();
       }catch{notice('Use the browser fullscreen shortcut if workspace fullscreen is unavailable.');}
     });
-    function setSessionBusy(value){sessionBusy=value;$('#multi-save').disabled=value;$('#multi-delete').disabled=value||!$('#multi-sessions').value;for(const id of ['#multi-save','#multi-delete'])$(id).setAttribute('aria-busy',String(value));}
-    lifetime.listen($('#multi-save'),'click',async()=>{if(sessionBusy)return;const name=$('#multi-name').value.trim().slice(0,48);if(!name||!state.channels.length)return notice('Add a stream and name this session before saving.');setSessionBusy(true);notice('Saving session...');const previous=sessions.find(session=>session.name===name),session={id:previous?.id||crypto.randomUUID(),name,state:multiState(state)};try{sessions=await sessionStore.upsertSession(session);if(destroyed)return;persist();if(active)render();notice(`Saved “${name}”.`);}catch{notice('Could not save this session.');}finally{setSessionBusy(false);}});
-    lifetime.listen($('#multi-sessions'),'change',e=>{if(e.target.value===''){$('#multi-delete').disabled=true;return;}const session=sessions.find(session=>session.id===e.target.value);if(!session)return;discardClips();state=multiState(session.state);audio.clear();$('#multi-name').value=session.name;if(native&&!state.channels.includes(context.slug)){const v=nativeVideo();if(v&&!v.paused){native.pausedByUs=true;v.pause();}}render();if(state.layout==='focus'&&!state.mixAudio&&tiles.has(focusKey()))selectAudio(focusKey(),{enable:true});persist();notice(`Loaded “${session.name}”.`);});
-    lifetime.listen($('#multi-delete'),'click',async()=>{if(sessionBusy)return;const choice=$('#multi-sessions').value;if(choice==='')return;setSessionBusy(true);notice('Deleting session...');try{sessions=await sessionStore.deleteSession(choice);if(destroyed)return;if(active)render();notice('Saved session deleted.');}catch{notice('Could not delete this session.');}finally{setSessionBusy(false);}});
+    function loadSession(next) {
+      discardClips();
+      state = next;
+      audio.clear();
+      if (native && !state.channels.includes(context.slug)) {
+        const video = nativeVideo();
+        if (video && !video.paused) {
+          native.pausedByUs = true;
+          video.pause();
+        }
+      }
+      render();
+      if (state.layout === 'focus' && !state.mixAudio && tiles.has(focusKey())) {
+        selectAudio(focusKey(), {enable: true});
+      }
+      persist();
+    }
+
     lifetime.listen($('#multi-share'),'click',async()=>{
       const field=$('#multi-share-url');field.hidden=true;
       if(!state.channels.length)return notice('Add a stream before sharing.');
@@ -563,12 +596,13 @@
       const tile=clipTiles.get(key);if(!tile)return;
       clipTiles.delete(key);audio.delete(key);tile.scope.dispose();if(clipFocus===key)clipFocus='';
       if(!clipTiles.size&&clipReturn){const previous=clipReturn;clipReturn=null;state.layout=previous.layout;state.focus=state.channels.includes(previous.focus)?previous.focus:state.channels[0]||'';audio.clear();for(const source of previous.audio)if(state.channels.includes(source))audio.add(source);if(!previous.active&&state.channels.length<=1){close();return;}}
-      render();persist();
+      render();
+      if (!previousWorkspace) persist();
     }
     async function addClip(item,mode='alongside'){
       const media=item&&(KickRefinedClips.parseClip(item.href)||KickRefinedClips.parseVOD(item.href));
       if(!media||!canAddClip(item.id)){notice('This video is already here, or the workspace has six tiles.');return false;}
-      const wasActive=active;if(!await activate([],pageChannel(),null,!active)||!active||destroyed||!canAddClip(item.id))return false;
+      const wasActive=active;if(!await activate([],pageChannel(),null,!active,true)||!active||destroyed||!canAddClip(item.id))return false;
       if(!clipReturn){clipReturn={active:wasActive,layout:state.layout,focus:state.focus,audio:[...audio]};retainedChat=state.chat||context.slug||'';}
       const key=`clip:${item.id}`;
       const tile=KickRefinedMultiClipTile.create({item,media,channel:catalog.get(media.channel.toLowerCase()),loadChannel:slug=>support.channel(slug),scope:workspaceScope.child(),resize,decorate,isAudible:()=>audio.has(key),onPosition:schedulePosition,

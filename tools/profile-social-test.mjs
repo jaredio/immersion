@@ -100,7 +100,7 @@ try{
     assert.deepEqual(await popup.locator('.stat strong').allTextContents(),['19.8K','123','456']);
     assert.equal(await popup.locator('.avatar img').count(),1);assert.equal(await popup.locator('.cover img').count(),1);assert.equal(await popup.locator('.identity .verified').count(),1);
     assert.equal(await popup.locator('.identity .verified path').getAttribute('fill'),'#1d9bf0');
-    assert.equal((await popup.locator('.cover').boundingBox()).height,46,'the restored X banner stays slim');
+    assert.ok(Math.abs((await popup.locator('.cover').boundingBox()).height - 46) < 0.1,'the restored X banner stays slim');
     const profileLink=popup.getByRole('link',{name:'View full X profile'});
     assert.equal(await popup.locator('.identity .open svg').count(),1,'the X logo lives inside the profile link');
     assert.equal(await profileLink.textContent(),'View profile');

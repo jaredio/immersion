@@ -1,9 +1,10 @@
 {
   "name": "immersion",
-  "version": "0.13.7",
+  "version": "0.13.8",
   "private": true,
   "description": "A restrained dark redesign for Kick, with native chat and navigation preserved.",
   "scripts": {
+    "lint": "node tools/lint.mjs",
     "build": "node tools/build.mjs",
     "test:release": "node tools/release-test.mjs",
     "test:session-sync": "node tools/session-sync-test.mjs",
@@ -11,6 +12,7 @@
     "test:queued-player": "node tools/queued-player-test.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:coverage": "node --import ./tools/coverage-sources.mjs --test --experimental-test-coverage --test-coverage-include=extension/** tests/*.test.mjs",
+    "test:settings": "node tools/settings-test.mjs",
     "test:audit": "node tools/audit-test.mjs",
     "test:stress": "node tools/stress-test.mjs",
     "test:browser": "node tools/browser-test.mjs",

@@ -3,7 +3,7 @@ import {kickIdleScripts} from './kick-content-scripts.mjs';
 import playwright from 'playwright';
 import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
-import {workspaceFixtures} from './workspace-benchmark-fixture.mjs';
+import {workspaceFixtures, installWorkspaceStorage} from './workspace-benchmark-fixture.mjs';
 
 const engine=process.env.KR_ENGINE||'chromium',cycles=Number(process.env.KR_SOAK_CYCLES)||24;
 const browser=await playwright[engine].launch({headless:true});
@@ -14,8 +14,8 @@ const scripts=kickIdleScripts(manifest);
 const frameScripts=(await Promise.all(['stream-clock.js','player-dom.js','full-player-frame.js','player-controls.js','player-frame.js'].map(file=>readFile(`extension/${file}`,'utf8')))).join('\n');
 const samples=[];
 try{
+  await context.addInitScript(installWorkspaceStorage);
   await context.addInitScript(()=>{
-    const values={};window.browser={runtime:{getURL:file=>`https://kick.com/__extension/${file}`},storage:{local:{get:async()=>values,set:async patch=>Object.assign(values,patch)}}};
     // Count observing instances, not DOM nodes held by the test itself.
     window.observed={mutation:new Set(),resize:new Set()};
     for(const [name,key]of [['MutationObserver','mutation'],['ResizeObserver','resize']]){
@@ -35,7 +35,7 @@ await page.goto('https://kick.com/native');await page.addStyleTag({path:'extensi
   await page.evaluate(()=>{
     const channels=['native','alpha','beta','gamma'].map(slug=>({slug,title:slug,live:'live',image:'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="green"/></svg>'}));
     window.workspace=KickRefinedMulti.create({getChannels:()=>channels,onKeydown:()=>{},support:{channel:async slug=>channels.find(item=>item.slug===slug),panels:async()=>[]},channelPanel:{version:0,card:slug=>{const element=document.createElement('div');element.className='channel-panel';element.textContent=slug;return element;}}});
-    window.KickRefinedClips={parseClip:()=>({}),parseVOD:()=>null,renderDetails(){}};window.KickRefinedSearch={duration:String};
+
     window.clipReleased=0;window.staleCallbacks=[];
     window.measure=()=>({lifetime:KickRefinedLifetime.snapshot(),workspace:workspace.snapshot(),mutation:observed.mutation.size,resize:observed.resize.size,frames:document.querySelectorAll('iframe').length});
   });
@@ -93,12 +93,12 @@ const baseline=await page.evaluate(()=>measure());
     await picker.getByRole('button',{name:'Chat channel',exact:true}).click();await page.keyboard.press('Escape');assert.equal(await picker.getByRole('listbox').isVisible(),false);
     assert.equal(await page.evaluate(async()=>{
       const callbacks=[];
-      const item={id:'soak',href:'https://kick.com/native?clip=soak',title:'Soak clip',mount(node,handlers){callbacks.push(handlers);node.append(document.createElement('video'));handlers.info({title:'Soak clip'});},release(){clipReleased++;for(const handlers of callbacks){handlers.remove();handlers.audio(true);}},snapshot:()=>({paused:false,volume:1}),setMuted(){},resume(){},popout(){}};
+      const item={id:'clip_01M5VG3B8WEFY068DP0GCHKSGW',href:'https://kick.com/native/clips/clip_01M5VG3B8WEFY068DP0GCHKSGW',title:'Soak clip',mount(node,handlers){callbacks.push(handlers);node.append(document.createElement('video'));handlers.info({title:'Soak clip'});},release(){clipReleased++;for(const handlers of callbacks){handlers.remove();handlers.audio(true);}},snapshot:()=>({paused:false,volume:1}),setMuted(){},resume(){},popout(){}};
       const added=await workspace.addClip(item,'featured');staleCallbacks.push(...callbacks);
       const old=document.querySelector('main video');old.replaceWith(old.cloneNode(true));workspace.refresh();old.dispatchEvent(new Event('volumechange'));
       return added;
     }),true,'the clip fixture mounts successfully');
-    await root.getByRole('button',{name:'Remove clip soak',exact:true}).click();
+    await root.getByRole('button',{name:'Remove clip clip_01M5VG3B8WEFY068DP0GCHKSGW',exact:true}).click();
     if(cycle%2)await page.evaluate(()=>{history.pushState({},'','/other');workspace.refresh();});else await page.evaluate(()=>workspace.close());
     await page.waitForFunction(()=>!document.querySelector('#kr-multi-root'));
     await page.evaluate(()=>{for(const handlers of staleCallbacks.splice(0)){handlers.info({title:'stale'});handlers.audio(true);handlers.focus();}document.querySelector('main video').dispatchEvent(new Event('volumechange'));});

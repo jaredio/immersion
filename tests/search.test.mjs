@@ -251,3 +251,31 @@ test('channel relevance matches the reference ranking over mixed 300-row catalog
   assert.deepEqual(Array.from(api.rank(rows,api.parse('sort:views'),pinned)),[...rows].sort((a,b)=>(b.views??-1)-(a.views??-1)));
  }
 });
+
+test('unknown clip duration cannot satisfy numeric filters', () => {
+  const query = api.parse('clips:cobbruvs duration:<10');
+  for (const duration of [null, undefined, false, '']) {
+    const [row] = api.normalize({clips: [{...clip, duration}]}, 'clips', 'cobbruvs');
+    assert.equal(row.duration, null);
+    assert.equal(api.fits(row, query), false);
+  }
+});
+
+test('multi-channel pagination stops when the visible results are full', async () => {
+  const service = setup({fetch: async url => {
+    const parsed = new URL(url);
+    const slug = parsed.pathname.split('/')[4];
+    const page = Number(parsed.searchParams.get('cursor'));
+    const clips = Array.from({length: 40}, (_, i) => ({
+      ...clip, id: 'clip_' + (slug + (page * 40 + i)).padStart(26, '0'), channel: {slug}
+    }));
+    return new Response(JSON.stringify({clips, nextCursor: String(page + 1)}));
+  }}).create();
+  const query = api.parse('clips:a,b,c');
+  const first = await service.search(query);
+  assert.equal(first.rows.length, 120);
+  assert.equal(first.more, true);
+  const next = await service.search(query, {append: true});
+  assert.equal(next.rows.length, 200);
+  assert.equal(next.more, false);
+});

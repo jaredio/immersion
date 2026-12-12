@@ -73,7 +73,13 @@ try{
      document.body.append(panel);
     });
     const eventPanel=child.getByRole('alertdialog',{name:'Event details'});
-    await eventPanel.getByRole('button',{name:'Dismiss event'}).press('Escape');
+    const dismiss = eventPanel.getByRole('button', {name: 'Dismiss event'});
+    if (engine === 'firefox') {
+      // Firefox consumes the physical Escape before dispatching a DOM keydown
+      // in fullscreen. Exercise the dialog handler separately from native exit below.
+      await dismiss.focus();
+      await dismiss.dispatchEvent('keydown', {key: 'Escape', code: 'Escape', bubbles: true, cancelable: true});
+    } else await dismiss.press('Escape');
     await eventPanel.waitFor({state:'detached'});
     assert.equal(await page.evaluate(()=>!!document.fullscreenElement),true,'Escape dismisses the event before leaving fullscreen');
    }
