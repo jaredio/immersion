@@ -35,8 +35,8 @@ test('switching the experiment off drains existing work and restores ordinary sc
 test('recycled rows are discarded without yielding them to the enhancement controllers',()=>{
  const s=setup(),live=[{isConnected:true},{isConnected:true}],dirty=new Set([...Array.from({length:1000},()=>({isConnected:false})),...live]);const processed=[];while(dirty.size)processed.push(...s.api.drainRows(dirty));assert.deepEqual(processed,live);
 });
-test('shared link candidates preserve every supported provider route, including encoded legacy clips',async()=>{
- const s=setup();for(const file of ['chat-clips','x-post-data','media-data'])vm.runInContext(await readFile(`extension/${file}.js`,'utf8'),s.context);
+for(const enabled of [false,true])test('shared link candidates preserve all provider routes including legacy clips, fast chat '+enabled,async()=>{
+ const s=setup(enabled);for(const file of ['chat-clips','x-post-data','media-data'])vm.runInContext(await readFile(`extension/${file}.js`,'utf8'),s.context);
  const id='clip_01M5VG3B8WEFY068DP0GCHKSGW',values=[`https://kick.com/a/clips/${id}`,`https://www.kick.com/a?clip=${id.replace('_','%5F')}`,`https://kick.com/a/CLIPS/${id}`,'https://x.com/viewer/status/123','https://www.twitter.com/viewer/status/123','https://mobile.twitter.com/viewer/status/123','https://x.com/viewer','https://www.youtube.com/watch?v=abcdefghijk','https://m.youtube.com/shorts/abcdefghijk','https://www.youtu.be/abcdefghijk','https://www.tiktok.com/@viewer/video/1234567890123456789','https://m.tiktok.com/@viewer','https://vt.tiktok.com/ZM12345/','https://vm.tiktok.com/ZM12345/','https://www.tiktok.com/t/ZM12345/','https://kick.com/viewer','javascript:alert(1)','https://example.com/'];
  const anchors=values.map(href=>({href})),row={querySelectorAll:()=>anchors};
  for(const [parser,kind]of [[s.context.KickRefinedClips.parseClip,'clips'],[s.context.KickRefinedXData.parse,'x'],[s.context.KickRefinedMediaData.parse,'media']])for(const anchor of anchors)if(parser(anchor.href))assert.ok(s.api.links(row,kind).includes(anchor),anchor.href);

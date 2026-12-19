@@ -1,5 +1,6 @@
 /* Native CDP avoids Playwright's always-focused-page emulation. */
-import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {mkdir,mkdtemp,rm,readFile,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {nativeChromium} from './native-cdp.mjs';
 import {workspaceFixtures} from './workspace-benchmark-fixture.mjs';
@@ -9,7 +10,7 @@ const counts=list('KR_BENCH_COUNTS','1,2,4,6',['1','2','4','6']).map(Number),mod
 const layouts=list('KR_BENCH_LAYOUTS','grid,focus,columns',['grid','focus','columns']),chats=list('KR_BENCH_CHAT','idle,busy',['idle','busy']);
 const repeats=Math.floor(Math.max(1,Math.min(10,Number(process.env.KR_BENCH_REPEAT)||2))),duration=Math.max(250,Math.min(10000,Number(process.env.KR_BENCH_MS)||1000));
 if([counts,modes,layouts,chats].some(values=>!values.length))throw Error('No valid benchmark scenarios');
-const profile=path.resolve(`tmp/background-benchmark-${Date.now()}`),downloads=path.join(profile,'downloads');await mkdir(downloads,{recursive:true});
+const profile=await mkdtemp(path.join(tmpdir(),"immersion-background-")),downloads=path.join(profile,'downloads');await mkdir(downloads,{recursive:true});
 const browser=await nativeChromium({extension:path.resolve('dist/chrome'),profile}),assets=await workspaceFixtures();
 const sessions=new Map(),results=[];let downloaded=null;
 const evaluate=async(sessionId,expression)=>{const response=await browser.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true},sessionId);if(response.exceptionDetails)throw Error(response.exceptionDetails.exception?.description||response.exceptionDetails.text);return response.result.value;};
@@ -66,6 +67,6 @@ try{
     }finally{if(backgroundId)await browser.send('Target.closeTarget',{targetId:backgroundId}).catch(()=>{});await browser.send('Target.closeTarget',{targetId}).catch(()=>{});}
   }
 }finally{
-  await browser.close();await mkdir('artifacts',{recursive:true});
+  await browser.close();await rm(profile,{recursive:true,force:true,maxRetries:3});await mkdir('artifacts',{recursive:true});
   await writeFile('artifacts/workspace-benchmark-background.json',JSON.stringify({schema:1,capturedAt:new Date().toISOString(),note:'Native Chromium CDP, genuine hidden tabs, local silent-WAV fixtures. Main-target metrics are not whole-browser cost, live Kick performance or video decoder measurements. Native background throttling may reduce generated chat activity; chatMessages records actual generation.',results},null,2)+'\n');
 }

@@ -18,7 +18,7 @@ const reportName=process.env.KR_BENCH_NAME||'workspace-benchmark';
 if(!/^[a-zA-Z0-9_-]{1,60}$/.test(reportName))throw Error('Invalid report name');
 const root=process.cwd(),extension=path.join(root,'dist/chrome');
 const {frame,fixture}=await workspaceFixtures();
-const context=await chromium.launchPersistentContext(path.join(root,`tmp/workspace-benchmark-${Date.now()}`),{
+const context=await chromium.launchPersistentContext('',{
   executablePath:chromium.executablePath(),headless:true,viewport:{width:1600,height:1000},acceptDownloads:true,
   args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]
 });

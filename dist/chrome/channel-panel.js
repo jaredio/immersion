@@ -219,11 +219,15 @@
     else if(newGoals)previous.append(newGoals);
     previous._bioKeys=next._bioKeys;previous.setAttribute('aria-label',next.getAttribute('aria-label'));return previous;
   }
-  function create({support,enabled=true,onChange,integratedProfile=false}={}){
+  function create({support,enabled=true,onChange,onExpandDetails,integratedProfile=false}={}){
     let source=null,host=null,shadow=null,signature='',version=0,slug='',expanded=false,details=null,nativeData=null,destroyed=false,pendingBio=0,activeAction=null,activePopover=null,verifiedVisual=null,profileHeaders=[],observedHeaders=[];
     const marked=new Set(),actionButtons=new Map();
     const offline=globalThis.KickRefinedOffline?.create();let expansionChoice=null,wasOffline=false;
-    const sourceObserver=new MutationObserver(()=>onChange?.());
+    const sourceObserver=new MutationObserver(records=>{
+      // Correct a late player insertion before paint, ahead of the batched page refresh.
+      if(host?.isConnected&&source?.isConnected&&records.some(record=>record.target.id==='channel-content'&&record.type==='childList'))placeHeader(source);
+      onChange?.();
+    });
     const sourceStyle=document.createElement('style');sourceStyle.textContent='html[data-kr-enabled="true"]:has(#kr-channel-root[data-styles-ready]:not([hidden])) :is([data-kr-channel-source],[data-kr-channel-goal-source]):not(:has(#kr-channel-root)){display:none!important}html[data-kr-enabled="true"]:has(main[data-kr-multi-active="true"]) #kr-channel-root{display:none!important}[data-kr-channel-popover]{position:fixed!important;transform:none!important;left:var(--kr-channel-popover-left)!important;top:var(--kr-channel-popover-top)!important;max-width:calc(100vw - 16px)!important}';document.head.append(sourceStyle);
     function clearPopover(){if(activePopover){activePopover.removeAttribute('data-kr-channel-popover');activePopover.style.removeProperty('--kr-channel-popover-left');activePopover.style.removeProperty('--kr-channel-popover-top');activePopover=null;}}
     function positionPopover(){if(!activeAction)return;const node=activeAction.node;if(!node.isConnected||node.getAttribute('aria-expanded')==='false'){clearPopover();activeAction=null;return;}const popup=document.getElementById(node.getAttribute('aria-controls'))?.closest('[data-radix-popper-content-wrapper]');if(!popup)return;if(popup!==activePopover){clearPopover();activePopover=popup;}const size=popup.getBoundingClientRect(),anchor=activeAction.rect;popup.setAttribute('data-kr-channel-popover','');popup.style.setProperty('--kr-channel-popover-left',`${Math.max(8,Math.min(anchor.right-size.width,innerWidth-size.width-8))}px`);popup.style.setProperty('--kr-channel-popover-top',`${Math.max(8,Math.min(anchor.bottom+8,innerHeight-size.height-8))}px`);}
@@ -398,10 +402,12 @@
       const toggle=document.createElement('button');toggle.type='button';toggle.className='channel-expand';toggle.dataset.channel=channel;toggle.setAttribute('aria-label',`Channel details for ${channel}`);toggle.title=expanded?'Collapse channel profile':'Expand channel profile';toggle.setAttribute('aria-expanded',String(expanded));toggle.setAttribute('aria-controls',regionId);if(showPool)toggle.append(document.createTextNode(expanded?'Hide details':'Details'));toggle.append(icon('chevron'));toggle.addEventListener('click',onToggle);header.append(toggle);entry.append(header);if(expanded&&!onOpenProfile)entry.append(bio(channel,info,panels,{fullProfile,renderGoals:goalsRow}));return entry;
     }
     let profileLocation='',profileView=null;
-    function setExpanded(value){
+    function setExpanded(value,openDetails=false){
       expansionChoice=value;
       if(expanded===value)return;
-      expanded=value;profileView=null;refresh();onChange?.();
+      expanded=value;profileView=null;refresh();
+      if(expanded&&openDetails)onExpandDetails?.();
+      onChange?.();
       if(expanded)loadBio();
     }
     function renderNative(){
@@ -412,7 +418,7 @@
       const toggleProfile=()=>setExpanded(!expanded);
       const offlineProfile=managed&&wasOffline;
       host.toggleAttribute('data-offline-profile',offlineProfile);
-      const next=card(slug,details||{},{expanded,onToggle:toggleProfile,onOpenProfile:managed?toggleProfile:null,panels:host._panels,offlineProfile,bannerImage:offline?.bannerImage});
+      const next=card(slug,details||{},{expanded,onToggle:()=>setExpanded(!expanded,managed),onOpenProfile:managed?toggleProfile:null,panels:host._panels,offlineProfile,bannerImage:offline?.bannerImage});
       let entry=shadow.querySelector('.channel-panel');
       host.style.containerType='inline-size';
       if(!entry){entry=next;shadow.append(entry);}
@@ -449,12 +455,22 @@
       const next=[...new Set([source,...headers])].filter(Boolean);if(next.length===observedHeaders.length&&next.every((node,index)=>node===observedHeaders[index]))return;
       sourceObserver.disconnect();observedHeaders=next;
       for(const node of next)sourceObserver.observe(node,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-pressed','aria-label','title','aria-expanded','disabled','src','data-state']});
+      const container=source?.closest('#channel-content');
+      if(container&&!next.includes(container))sourceObserver.observe(container,{childList:true});
       const main=source?.closest('main');if(main)sourceObserver.observe(main,{subtree:true,attributes:true,attributeFilter:['src','srcset']});
     }
     function unmount(){pendingBio++;offline?.clear();clearPopover();activeAction=null;sourceObserver.disconnect();observedHeaders=[];host?.remove();host=shadow=null;for(const node of marked){node.removeAttribute('data-kr-channel-source');node.removeAttribute('data-kr-channel-goal-source');}marked.clear();source=null;signature='';nativeData=null;actionButtons.clear();}
     function placeHeader(header){
       const container=header.closest('#channel-content');
-      if(container&&container!==header){if(host.parentElement!==container)container.prepend(host);return;}
+      if(container&&container!==header){
+        // Kick may mount a loading frame before its video or move it during hydration.
+        let slot=container.querySelector('#injected-channel-player,#video-player,[class~="group/frame"][data-banner="false"]');
+        while(slot&&slot.parentElement!==container)slot=slot.parentElement;
+        if(slot&&!slot.contains(header)&&slot!==host){
+          if(slot.nextElementSibling!==host)slot.after(host);
+        }else if(host.parentElement!==container||header.contains(host))container.prepend(host);
+        return;
+      }
       let anchor=header;while(anchor.parentElement?.matches('[class~=contents]'))anchor=anchor.parentElement;
       if(host.parentElement!==anchor.parentElement||header.contains(host))anchor.before(host);
     }
@@ -483,8 +499,11 @@
       if(!header||globalThis.KickRefinedDOM?.isReady&&[header,...header.querySelectorAll('#channel-username,[data-testid="channel-username"],[data-testid="livestream-title"],[data-testid="channel-avatar"],[data-testid="sub-button"],[data-testid="follow-button"]')].some(node=>!KickRefinedDOM.isReady(node)))return false;
       // Responsive and hydrated headers can change owners without replacing our
       // already styled surface or briefly exposing the native header again.
-      if(host?.isConnected&&(source!==header||header.contains(host))){placeHeader(header);source=header;signature='';actionButtons.clear();}
-      if(!host?.isConnected){unmount();source=header;host=document.createElement('div');host.id='kr-channel-root';host.hidden=true;shadow=host.attachShadow({mode:'open'});const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href=KickRefined.api.runtime.getURL('ui.css');const mountedHost=host;sheet.addEventListener('load',()=>{if(destroyed||!enabled||host!==mountedHost)return;mountedHost.dataset.stylesReady='true';mountedHost.hidden=false;onChange?.();},{once:true});const style=document.createElement('style');style.textContent=styles;shadow.append(sheet,style);const container=header.closest('#channel-content');if(container&&container!==header)container.prepend(host);else{let anchor=header;while(anchor.parentElement?.matches('[class~=contents]'))anchor=anchor.parentElement;anchor.before(host);}header.setAttribute('data-kr-channel-source','');marked.add(header);signature='';const current=slug;support.channel(current).then(meta=>{if(!destroyed&&enabled&&current===slug&&host){details=meta;signature='';onChange?.();}}).catch(()=>{});support.panels(current).then(panels=>{if(!destroyed&&enabled&&current===slug&&host){host._panels=panels;syncLegacyPanels();onChange?.();}}).catch(()=>{});}
+      if(host?.isConnected){
+        placeHeader(header);
+        if(source!==header){source=header;signature='';actionButtons.clear();}
+      }
+      if(!host?.isConnected){unmount();source=header;host=document.createElement('div');host.id='kr-channel-root';host.hidden=true;shadow=host.attachShadow({mode:'open'});const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href=KickRefined.api.runtime.getURL('ui.css');const mountedHost=host;sheet.addEventListener('load',()=>{if(destroyed||!enabled||host!==mountedHost)return;mountedHost.dataset.stylesReady='true';mountedHost.hidden=false;onChange?.();},{once:true});const style=document.createElement('style');style.textContent=styles;shadow.append(sheet,style);placeHeader(header);header.setAttribute('data-kr-channel-source','');marked.add(header);signature='';const current=slug;support.channel(current).then(meta=>{if(!destroyed&&enabled&&current===slug&&host){details=meta;signature='';onChange?.();}}).catch(()=>{});support.panels(current).then(panels=>{if(!destroyed&&enabled&&current===slug&&host){host._panels=panels;syncLegacyPanels();onChange?.();}}).catch(()=>{});}
       if(!header.hasAttribute('data-kr-channel-source'))header.setAttribute('data-kr-channel-source','');marked.add(header);
       for(const variant of headers)if(variant!==header&&!variant.contains(host)){if(!variant.hasAttribute('data-kr-channel-source'))variant.setAttribute('data-kr-channel-source','');marked.add(variant);}
       observeHeaders(headers);syncLegacyPanels();syncActions();const data=read(header);

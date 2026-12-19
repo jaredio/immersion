@@ -17,8 +17,8 @@ try{
   await context.addInitScript(installWorkspaceStorage);
   await context.addInitScript(()=>{
     // Count observing instances, not DOM nodes held by the test itself.
-    window.observed={mutation:new Set(),resize:new Set()};
-    for(const [name,key]of [['MutationObserver','mutation'],['ResizeObserver','resize']]){
+    window.observed={mutation:new Set(),resize:new Set(),intersection:new Set()};
+    for(const [name,key]of [['MutationObserver','mutation'],['ResizeObserver','resize'],['IntersectionObserver','intersection']]){
       const Original=window[name];window[name]=class extends Original{observe(...args){observed[key].add(this);return super.observe(...args);}disconnect(){observed[key].delete(this);return super.disconnect();}unobserve(...args){return super.unobserve?.(...args);}};
     }
   });
@@ -37,7 +37,7 @@ await page.goto('https://kick.com/native');await page.addStyleTag({path:'extensi
     window.workspace=KickRefinedMulti.create({getChannels:()=>channels,onKeydown:()=>{},support:{channel:async slug=>channels.find(item=>item.slug===slug),panels:async()=>[]},channelPanel:{version:0,card:slug=>{const element=document.createElement('div');element.className='channel-panel';element.textContent=slug;return element;}}});
 
     window.clipReleased=0;window.staleCallbacks=[];
-    window.measure=()=>({lifetime:KickRefinedLifetime.snapshot(),workspace:workspace.snapshot(),mutation:observed.mutation.size,resize:observed.resize.size,frames:document.querySelectorAll('iframe').length});
+    window.measure=()=>({lifetime:KickRefinedLifetime.snapshot(),workspace:workspace.snapshot(),mutation:observed.mutation.size,resize:observed.resize.size,intersection:observed.intersection.size,frames:document.querySelectorAll('iframe').length});
   });
 const baseline=await page.evaluate(()=>measure());
   const root=page.locator('#kr-multi-root');
@@ -54,6 +54,16 @@ const baseline=await page.evaluate(()=>measure());
     await page.waitForFunction(()=>[...document.getElementById('kr-multi-root').shadowRoot.querySelectorAll('[data-channel].multi-tile:not([data-native-player])')].every(tile=>tile.dataset.playerState==='ready'));
 
     await root.getByRole('button',{name:'Manage',exact:true}).click();
+    if(cycle===0){
+      const toggle=root.getByRole('checkbox',{name:'Unload offscreen muted streams'});
+      const before=await page.evaluate(()=>observed.intersection.size);
+      for(let i=0;i<3;i++){
+        await toggle.check();
+        assert.equal(await page.evaluate(()=>observed.intersection.size),before+1);
+        await toggle.uncheck();
+        assert.equal(await page.evaluate(()=>observed.intersection.size),before,'disabling suspension releases the shared viewport observer');
+      }
+    }
     for(const layout of ['columns','focus','grid'])await root.getByRole('combobox',{name:'Multiview layout',exact:true}).selectOption(layout);
     await root.getByRole('combobox',{name:'Player mode',exact:true}).selectOption('embed');
     await page.waitForFunction(()=>[...document.getElementById('kr-multi-root').shadowRoot.querySelectorAll('.multi-player iframe')].every(frame=>frame.closest('.multi-tile').dataset.playerState==='ready'));

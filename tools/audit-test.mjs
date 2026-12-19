@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 
 const root=fileURLToPath(new URL('../',import.meta.url)),out=path.join(root,'tmp','codebase-audit');await mkdir(out,{recursive:true});
-const defaults=['settings-test','studio-test','browser-test','dom-test','search-test','retry-ux-test','queued-player-test','focus-layout-test','workspace-fullscreen-test','background-ui-test','player-controls-test','x-posts-test','media-test','review-checks','channel-page-test','offline-channel-test','channel-panel-test','channel-header-current-test','profile-social-test','profile-hover-reliability-test','clip-preview-test','chat-clips-test','discovery-test','hydration-test','theme-start-test','vod-page-test','clip-page-test','chat-notices-test','deleted-chat-test','moderation-notices-test','checkouts-test','support-test','reply-preview-test','full-players-test','workspace-soak-test','workspace-endurance-test'];
+const defaults=['settings-test','studio-test','browser-test','dom-test','search-test','retry-ux-test','queued-player-test','focus-layout-test','workspace-fullscreen-test','background-ui-test','hidden-refresh-test','player-controls-test','x-posts-test','media-test','review-checks','channel-page-test','offline-channel-test','channel-panel-test','channel-header-current-test','profile-social-test','profile-hover-reliability-test','clip-preview-test','chat-clips-test','discovery-test','hydration-test','theme-start-test','vod-page-test','clip-page-test','chat-notices-test','deleted-chat-test','moderation-notices-test','checkouts-test','support-test','reply-preview-test','full-players-test','workspace-soak-test','workspace-endurance-test'];
 const engines=process.env.KR_ENGINE?[process.env.KR_ENGINE]:['chromium','firefox'];
 if(engines.some(engine=>!['chromium','firefox'].includes(engine)))throw Error('Unknown browser engine');
 const chromiumOnly=['session-sync-test','privacy-test','chatbox-current-test','site-update-test','full-player-current-layout-test'];
@@ -22,7 +22,8 @@ for(const engine of engines)for(const file of cases){
   const name=`${engine}-${file}`,stream=createWriteStream(path.join(logs,`${name}.log`)),start=Date.now();
   console.log(`START ${name}`);
   const coverage=engine==='chromium'&&!['workspace-soak-test','workspace-endurance-test'].includes(file);
-  const child=spawn(process.execPath,['--import','./tools/audit-browser-hooks.mjs',`tools/${file}.mjs`],{cwd:root,windowsHide:true,env:{...process.env,KR_ENGINE:engine,KR_SOAK_CYCLES:process.env.KR_SOAK_CYCLES||'64',KR_ENDURANCE_CYCLES:process.env.KR_ENDURANCE_CYCLES||'320',KR_AUDIT_COVERAGE:coverage?path.join(logs,`${name}-coverage.json`):''},stdio:['ignore','pipe','pipe']});
+  const runtime=engine==='firefox'&&process.env.KR_FIREFOX_PLAYWRIGHT?['--import','./tools/firefox-runtime.mjs']:[];
+  const child=spawn(process.execPath,[...runtime,'--import','./tools/audit-browser-hooks.mjs',`tools/${file}.mjs`],{cwd:root,windowsHide:true,env:{...process.env,KR_ENGINE:engine,KR_SOAK_CYCLES:process.env.KR_SOAK_CYCLES||'64',KR_ENDURANCE_CYCLES:process.env.KR_ENDURANCE_CYCLES||'320',KR_AUDIT_COVERAGE:coverage?path.join(logs,`${name}-coverage.json`):''},stdio:['ignore','pipe','pipe']});
   child.stdout.pipe(stream,{end:false});child.stderr.pipe(stream,{end:false});
   let timedOut=false;
   const timer=setTimeout(()=>{timedOut=true;if(process.platform==='win32')spawn('taskkill',['/pid',String(child.pid),'/t','/f'],{windowsHide:true,stdio:'ignore'});else child.kill('SIGTERM');},360000);

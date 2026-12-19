@@ -202,12 +202,20 @@
         const filtered=all.filter(row=>(!query||`${row.title} ${row.category}`.toLowerCase().includes(query))&&(length==='all'||row.duration!==null&&({short:row.duration<short,medium:row.duration>=short&&row.duration<=medium,long:row.duration>medium}[length])));
         filtered.sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||(sort==='views'?(b.views??-1)-(a.views??-1):sort==='title'?titleOrder.compare(a.title,b.title):b.created-a.created)||a.order-b.order);
         availableCount=all.length;visibleCount=filtered.length;
+        // Metadata can replace a focused card just after its preview closes.
+        const focused=shadow.activeElement;
+        const anchor=focused?.matches('a[data-action="open"]')?focused:null;
         const cards=filtered.map(row=>card(row)),wanted=new Set(cards);
         for(const child of [...mediaList.children])if(!wanted.has(child))child.remove();
         let cursor=mediaList.firstChild;
         for(const node of cards){
           if(node!==cursor)mediaList.insertBefore(node,cursor);
           cursor=node.nextSibling;
+        }
+        if(anchor&&!shadow.activeElement){
+          const selector=anchor.classList.contains('thumb')?'.thumb':'a.title';
+          const replacement=cards.find(node=>node.querySelector(selector)?.href===anchor.href);
+          replacement?.querySelector(selector)?.focus({preventScroll:true});
         }
       }
       if(!visibleCount){

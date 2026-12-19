@@ -1,0 +1,5 @@
+dist/
+tmp/
+artifacts/
+tests/*.html
+tests/clip-media/

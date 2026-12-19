@@ -143,12 +143,24 @@ try{
  await page.evaluate(()=>{
   const support={channel:async()=>KickRefined.channelDetails({slug:'nickwhite',followers_count:'68800',user:{username:'nickwhite',bio:'Unified channel bio'}},'nickwhite'),panels:async()=>[],makeButton:()=>document.createElement('button')};
   const refresh=()=>{panel.refresh();channelPage.refresh();};
-  window.panel=KickRefinedChannelPanel.create({support,integratedProfile:true,onChange:refresh});
+  window.panel=KickRefinedChannelPanel.create({support,integratedProfile:true,onChange:refresh,onExpandDetails:()=>channelPage.selectTab('about')});
   window.channelPage=KickRefinedChannelPage.create({getProfileMount:tab=>panel.getProfileMount(tab),onChange:refresh});
   refresh();
  });
  assert.equal(await library.count(),0,'visiting a stream does not open or load its profile');
  assert.deepEqual(requests,[]);
+ await header.locator('.channel-expand').click();
+ const aboutTab=library.getByRole('link',{name:'About',exact:true});
+ assert.equal(await aboutTab.getAttribute('aria-current'),'page','the title arrow opens directly on About');
+ await page.evaluate(()=>{panel.refresh();channelPage.refresh();});
+ assert.equal(await aboutTab.getAttribute('aria-current'),'page','metadata refresh keeps About selected');
+ assert.equal(await library.locator('.feature').count(),0);
+ await library.getByRole('link',{name:'Overview',exact:true}).click();
+ await header.locator('.channel-expand').click();
+ await header.locator('.channel-expand').click();
+ assert.equal(await aboutTab.getAttribute('aria-current'),'page','the arrow reopens About after Overview');
+ await library.getByRole('link',{name:'Overview',exact:true}).click();
+ await header.locator('.channel-expand').click();
  await header.locator('.channel-name-button').click();
  await header.locator('#kr-channel-library .feature .title').waitFor();
  assert.equal(await panelSurface(),true,'the expanded profile uses the same flat sidebar surface');

@@ -44,5 +44,11 @@ for browser, files in json.load(sys.stdin).items():
   runPython(['-c',verify],{input:JSON.stringify(expected),stdio:['pipe','pipe','pipe'],windowsHide:true});
   assert.equal(expected.chrome.includes('support-background.js'),false);
   assert.equal(expected.firefox.includes('background.js'),false);
+  const archives=await Promise.all(['chrome','firefox'].map(async browser=>{
+    const path=`dist/immersion-${browser}.zip`;
+    return {path,bytes:await readFile(path)};
+  }));
+  execFileSync(process.execPath,['tools/build.mjs'],{stdio:'pipe',windowsHide:true});
+  for(const {path,bytes} of archives)assert.ok(bytes.equals(await readFile(path)),path+' must be reproducible');
   console.log('PASS release inventories: obsolete assets pruned, nested leftovers excluded, exact ZIP contents verified');
 }finally{for(const file of owned)await rm(file,{force:true});}

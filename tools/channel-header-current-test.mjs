@@ -13,7 +13,7 @@ try{
   const goals=goal('follow','378 followers to go!','7,622 / 8K')+goal('gift','1,958 KICKs to go!','42 / 2K','in 22 hours')+goal('subscribe','5 subscriptions to go!','0 / 5','in 22 hours');
   await page.route('https://kick.com/**',async route=>route.request().url().endsWith('/ui.css')
     ?(await stylesGate,route.fulfill({path:path.resolve('extension/ui.css')}))
-    :route.fulfill({contentType:'text/html',body:`<!doctype html><html data-kr-enabled="true"><head><meta charset="utf-8"><style>body{margin:20px;background:#09090b;font:14px system-ui}#workspace{margin-top:24px}</style></head><body><main><div id="channel-content"><div class="contents mobile-header">${header}</div><div id="captured-native" class="contents desktop-header">${header}</div><div id="native-goals">${goals}</div></div></main><div id="workspace"></div></body></html>`}));
+    :route.fulfill({contentType:'text/html',body:`<!doctype html><html data-kr-enabled="true"><head><meta charset="utf-8"><style>body{margin:20px;background:#09090b;font:14px system-ui}#workspace{margin-top:24px}</style></head><body><main><div id="channel-content"><div id="player-slot" style="height:120px"><div id="injected-channel-player" aria-busy="true"></div></div><div class="contents mobile-header">${header}</div><div id="captured-native" class="contents desktop-header">${header}</div><div id="native-goals">${goals}</div></div></main><div id="workspace"></div></body></html>`}));
   await page.route('https://files.kick.com/**',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#333"/></svg>'}));
   await page.goto('https://kick.com/soultravels');
   await page.addStyleTag({path:'extension/theme.css'});
@@ -40,6 +40,16 @@ try{
   assert.equal(await page.locator('#kr-channel-root').isVisible(),false,'the replacement never flashes before its stylesheet loads');
   assert.equal(await page.locator('#captured-native > div').first().isVisible(),true,'native details remain visible while the replacement styles load');
   releaseStyles();await page.locator('#kr-channel-root[data-styles-ready]').waitFor({state:'visible'});
+  const headerBelowPlayer=()=>page.evaluate(()=>document.getElementById('kr-channel-root').getBoundingClientRect().top>=document.getElementById('player-slot').getBoundingClientRect().bottom);
+  assert.ok(await headerBelowPlayer(),'the loading player stays above the styled channel card before a video exists');
+  await page.evaluate(()=>{
+    const slot=document.getElementById('player-slot');
+    document.querySelector('#captured-native').before(slot);
+    slot.firstElementChild.append(document.createElement('video'));
+    return new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+  });
+  assert.ok(await headerBelowPlayer(),'player hydration keeps the same card below the stream');
+  await page.evaluate(()=>document.getElementById('player-slot').remove());
   assert.equal(await page.locator('#kr-channel-root > .channel-goals').count(),0,'goals are absent from the main title card');
   await page.locator('#kr-channel-root').getByRole('button',{name:'Channel details for soultravels',exact:true}).click();
   const mentions=await page.evaluate(()=>{

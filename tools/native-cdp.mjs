@@ -13,7 +13,8 @@ export async function nativeChromium({extension,profile}){
   let ws;
   try{
     let endpoint;
-    for(let i=0;i<200;i++){
+    for(let i=0;i<600;i++){
+      if(child.exitCode!==null||child.signalCode!==null)throw Error("Chromium exited before opening the debugging port");
       try{const [port,suffix]=(await readFile(path.join(profile,'DevToolsActivePort'),'utf8')).trim().split('\n');endpoint=`ws://127.0.0.1:${port}${suffix}`;break;}catch{}
       await new Promise(resolve=>setTimeout(resolve,50));
     }

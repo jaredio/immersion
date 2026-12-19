@@ -108,6 +108,7 @@
         "notices.js",
         "checkouts.js",
         "search-window.js",
+        "search-results.js",
         "native-search.js",
         "sidebar-preview.js",
         "content.js"
@@ -216,6 +217,7 @@
         "multi-chat.js",
         "multi-stream-player.js",
         "multi-stream-tile.js",
+        "multi-viewport.js",
         "recorded-timeline.js",
         "recorded-player.js",
         "multi-clip-tile.js",
