@@ -15,7 +15,7 @@
   let host, shadow, settingsDialog, palette, updateForm, sidebar, multi, clips, clipBridge, xPosts, mediaCards, replyPreviews, notices, support, channelPanel, checkouts;
   let channels = [], shown = [], selected = 0, highlightedOption = null;
   let searchService,searchLoad;
-  let searchFilters=null,searchChannelContext=[],searchQuery=null,searchRows=[],searchBusy=false,searchError='',searchWarning='',searchMore=false,searchFailed=false,searchTimer=0,searchRevision=0;
+  let explicitSearch=false,searchFilters=null,searchChannelContext=[],searchQuery=null,searchRows=[],searchBusy=false,searchError='',searchWarning='',searchMore=false,searchFailed=false,searchTimer=0,searchRevision=0;
   let searchInputs=[],searchOptions=new Map(),searchStatusKey='',emptySearch=null;
   let refreshTimer, routeTimer, routeTimeout, previousFocus;
   let pendingRefresh = 0;
@@ -367,7 +367,7 @@
       if(disposed||!palette.open)return;
     }
     const q=searchQuery?{...searchQuery,channels:[...searchQuery.channels]}:KickRefinedSearch.parse('');
-    const field=shadow.querySelector('#channel-search'),explicit=/\b(?:clips|vods|type|channel|in|sort|time|category|creator|after|before|views|duration|live):/i.test(field.value);
+    const field=shadow.querySelector('#channel-search');
     if(patch.type&&patch.type!==q.type){
       if(q.channels.length)searchChannelContext=[...q.channels];
       if(patch.type!=='channels'&&!q.channels.length){
@@ -381,8 +381,9 @@
       q.type=patch.type;q.creator='';if(q.type==='channels'){q.channels=[];q.after=q.before=null;q.duration=null;q.time='all';}else{q.live=null;}
     }
     Object.assign(q,patch);if(Object.hasOwn(patch,'channels')||q.channels.length)searchChannelContext=[...q.channels];
-    searchFilters=explicit?null:{...q,channels:[...q.channels]};
-    field.value=explicit?KickRefinedSearch.serialize(q):q.terms.map(term=>term.includes(' ')?JSON.stringify(term):term).concat(q.exclude.map(term=>'-'+term)).join(' ');updateSearch(true);
+    searchFilters=explicitSearch?null:{...q,channels:[...q.channels]};
+    field.value=KickRefinedSearch.serialize(q,{termsOnly:!explicitSearch});
+    updateSearch(true);
   }
   function syncSearchFilters(){
     if(!searchQuery)return;const q=searchQuery,media=q.type!=='channels';
@@ -408,7 +409,18 @@
       if(!searchService)return;
     }
     const previousRows=searchRows;shown=[];selected=0;searchRevision++;clearTimeout(searchTimer);searchService?.cancel();searchRows=[];searchMore=false;searchError=searchWarning='';searchFailed=false;
-    try{const text=shadow.querySelector('#channel-search').value;searchQuery=KickRefinedSearch.parse(text,{allowUnscoped:true});if(searchFilters&&!/\b(?:clips|vods|type|channel|in|sort|time|category|creator|after|before|views|duration|live):/i.test(text))searchQuery={...searchFilters,terms:searchQuery.terms,exclude:searchQuery.exclude,channels:[...searchFilters.channels]};else searchFilters=null;searchQuery=KickRefinedSearch.parse(KickRefinedSearch.serialize(searchQuery),{allowUnscoped:true});}catch(error){searchQuery=null;searchError=error.message;searchBusy=false;renderResults();return;}
+    try{
+      const text=shadow.querySelector('#channel-search').value;
+      const {query,explicit}=KickRefinedSearch.parseInput(text,{allowUnscoped:true});
+      explicitSearch=explicit;
+      if(searchFilters&&!explicit){
+        const merged={...searchFilters,terms:query.terms,exclude:query.exclude};
+        searchQuery=KickRefinedSearch.parse(KickRefinedSearch.serialize(merged),{allowUnscoped:true});
+      }else{
+        searchFilters=null;
+        searchQuery=query;
+      }
+    }catch(error){searchQuery=null;searchError=error.message;searchBusy=false;renderResults();return;}
     searchRows=previousRows.filter(row=>({channel:'channels',clip:'clips',vod:'vods'})[row.type]===searchQuery.type&&KickRefinedSearch.fits(row,searchQuery));
     searchBusy=searchQuery.type==='channels'?searchQuery.terms.join(' ').trim().length>=KickRefinedSearch.minChannelQueryLength||!!searchQuery.channels.length:!!searchQuery.channels.length;renderResults();if(searchBusy){const revision=searchRevision;searchTimer=setTimeout(()=>loadSearch(revision),immediate===true?0:140);}
   }

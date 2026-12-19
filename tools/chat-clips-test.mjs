@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const engine=process.env.KR_ENGINE||'chromium';
 let browser,context;
-if(engine==='chromium')context=await playwright.chromium.launchPersistentContext(path.join(root,'tmp/clip-test-profile'),{executablePath:playwright.chromium.executablePath(),headless:true,viewport:{width:1100,height:850},args:[`--disable-extensions-except=${path.join(root,'dist/chrome')}`,`--load-extension=${path.join(root,'dist/chrome')}`]});
+if(engine==='chromium')context=await playwright.chromium.launchPersistentContext('',{executablePath:playwright.chromium.executablePath(),headless:true,viewport:{width:1100,height:850},args:[`--disable-extensions-except=${path.join(root,'dist/chrome')}`,`--load-extension=${path.join(root,'dist/chrome')}`]});
 else{browser=engine==='chrome'?await playwright.chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true}):await playwright.firefox.launch({headless:true});context=await browser.newContext({viewport:{width:1100,height:850}});}
 const id='clip_01M5VG3B8WEFY068DP0GCHKSGW';
 const second='clip_01M5VG3B8WEFY068DP0GCHKSGX';

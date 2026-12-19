@@ -10,7 +10,7 @@ if(engine==='firefox'){
   browser=await firefox.launch({headless:true});context=await browser.newContext({viewport:{width:1600,height:1000}});
   await context.addInitScript(()=>{const values={};window.browser={runtime:{getURL:file=>`https://kick.com/__extension/${file}`},storage:{local:{get:async()=>values,set:async patch=>Object.assign(values,patch)},onChanged:{addListener(){},removeListener(){}}}};});
 }else{
-  const extension=path.join(root,'dist/chrome');context=await chromium.launchPersistentContext(path.join(root,`tmp/queued-player-${Date.now()}`),{executablePath:chromium.executablePath(),headless:true,viewport:{width:1600,height:1000},args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
+  const extension=path.join(root,'dist/chrome');context=await chromium.launchPersistentContext('',{executablePath:chromium.executablePath(),headless:true,viewport:{width:1600,height:1000},args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
   if(!context.serviceWorkers().length)await context.waitForEvent('serviceworker');
 }
 try{

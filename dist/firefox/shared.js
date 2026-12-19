@@ -40,6 +40,7 @@
   }
   const reserved = new Set(['browse', 'categories', 'category', 'following', 'search', 'settings', 'dashboard', 'auth', 'login', 'signup', 'register', 'events', 'clips', 'videos', 'subscriptions', 'transactions', 'wallet', 'drops', 'legal', 'community-guidelines', 'terms-of-service', 'privacy-policy', 'about', 'download', 'rewards', 'account', 'moderator', 'moderation', 'kicks', 'inventory', 'popout']);
   function channelSlug(href, origin = 'https://kick.com') {
+    if (typeof href !== 'string') return null;
     try {
       const url = new URL(href, origin);
       if (url.origin !== origin || url.search || url.hash) return null;
@@ -95,6 +96,7 @@
     url.searchParams.set('immersion-size',state.focusSize);
     url.searchParams.set('immersion-player',state.playerMode);
     if(Object.keys(state.playerModes).length)url.searchParams.set('immersion-players',JSON.stringify(state.playerModes));
+    if(state.studio)url.searchParams.set('immersion-studio',JSON.stringify(state.studio));
     if(state.mixAudio)url.searchParams.set('immersion-mix','1');
     if(state.suspendOffscreen)url.searchParams.set('immersion-suspend','1');
     if(Object.keys(state.sizes).length)url.searchParams.set('immersion-tiles',JSON.stringify(state.sizes));
@@ -120,6 +122,7 @@
       playerMode: params.get('immersion-player'),
       mixAudio: params.get('immersion-mix') === '1',
       suspendOffscreen: params.get('immersion-suspend') === '1',
+      studio: readMap('immersion-studio'),
       sizes: readMap('immersion-tiles')
     });
     return state.channels.length ? state : null;

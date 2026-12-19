@@ -75,7 +75,7 @@ const fullFixture=slug=>`<!doctype html><html><head><meta charset="utf-8"><style
  </script></body></html>`;
 let browser,context;
 if(engine==='chromium'){
- context=await playwright.chromium.launchPersistentContext(path.join(root,`tmp/full-players-profile-${Date.now()}`),{executablePath:playwright.chromium.executablePath(),headless:true,viewport:{width:1600,height:1000},args:[`--disable-extensions-except=${path.join(root,'dist/chrome')}`,`--load-extension=${path.join(root,'dist/chrome')}`]});
+ context=await playwright.chromium.launchPersistentContext('',{executablePath:playwright.chromium.executablePath(),headless:true,viewport:{width:1600,height:1000},args:[`--disable-extensions-except=${path.join(root,'dist/chrome')}`,`--load-extension=${path.join(root,'dist/chrome')}`]});
  const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
  await worker.evaluate(async()=>{
   for(let attempt=0;attempt<40;attempt++){

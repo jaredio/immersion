@@ -30,7 +30,7 @@ for (const engine of (process.env.KR_ENGINE ? [process.env.KR_ENGINE] : ['chromi
   const errors = [];
   const extension = path.join(root, 'dist/chrome');
   if (engine === 'chromium') {
-    context = await playwright.chromium.launchPersistentContext(path.join(root, `tmp/test-profile-${Date.now()}`), {
+    context = await playwright.chromium.launchPersistentContext('', {
       executablePath: process.env.KR_CHROMIUM || playwright.chromium.executablePath(),
       headless: true, viewport: { width: 1600, height: 1000 },
       args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`]

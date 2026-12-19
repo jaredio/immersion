@@ -4,7 +4,7 @@ import path from 'node:path';
 import {workspaceFixtures} from './workspace-benchmark-fixture.mjs';
 import {extensionWorker} from './extension-worker.mjs';
 const extension=path.join(process.cwd(),'dist/chrome'),{fixture}=await workspaceFixtures();
-const context=await chromium.launchPersistentContext(path.join(process.cwd(),`tmp/session-sync-${Date.now()}`),{executablePath:chromium.executablePath(),headless:true,viewport:{width:1500,height:1000},args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
+const context=await chromium.launchPersistentContext('',{executablePath:chromium.executablePath(),headless:true,viewport:{width:1500,height:1000},args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
 try{
   const worker=await extensionWorker(context);
   await worker.evaluate(async()=>{await chrome.storage.local.clear();await chrome.storage.local.set({multiSessions:[{name:'Legacy',state:{channels:['native']}}]});});

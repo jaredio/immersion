@@ -8,7 +8,7 @@ import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 const engine=process.env.KR_ENGINE||'chromium',assets=await workspaceFixtures(),extension=path.resolve('dist/chrome');let browser,context;
 if(engine==='chromium'){
- context=await chromium.launchPersistentContext(path.resolve(`tmp/fullscreen-test-${Date.now()}`),{headless:true,executablePath:chromium.executablePath(),args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});await extensionWorker(context);
+ context=await chromium.launchPersistentContext('',{headless:true,executablePath:chromium.executablePath(),args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});await extensionWorker(context);
 }else{
  browser=await firefox.launch({headless:true});context=await browser.newContext();
  await context.addInitScript(()=>{window.browser={runtime:{getURL:file=>`https://kick.com/__extension/${file}`},storage:{local:{get:async()=>({}),set:async()=>{}},onChanged:{addListener(){},removeListener(){}}}};});

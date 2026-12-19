@@ -8,7 +8,7 @@ const engine=process.env.KR_ENGINE||'chromium';
 const root=process.cwd();
 let browser,context;
 if(engine==='chromium'){
-  context=await playwright.chromium.launchPersistentContext(path.join(root,'tmp/hydration-'+Date.now()),{
+  context=await playwright.chromium.launchPersistentContext('',{
     headless:true,executablePath:playwright.chromium.executablePath(),args:['--disable-extensions-except='+path.join(root,'dist/chrome'),'--load-extension='+path.join(root,'dist/chrome')]
   });
 }else{

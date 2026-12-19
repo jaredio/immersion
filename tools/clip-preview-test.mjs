@@ -22,7 +22,7 @@ let denseReplay=false,modernRecording=false;
 let downloadFailure=false,releaseDownload,holdDownload=false;
 let storyboards=0;
 if(engine==='chromium'){
-  const extension=path.join(root,'dist/chrome');context=await chromium.launchPersistentContext(path.join(root,`tmp/clip-preview-${Date.now()}`),{executablePath:chromium.executablePath(),headless:true,viewport:{width:1440,height:1000},args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
+  const extension=path.join(root,'dist/chrome');context=await chromium.launchPersistentContext('',{executablePath:chromium.executablePath(),headless:true,viewport:{width:1440,height:1000},args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
   const worker=await extensionWorker(context);await worker.evaluate(()=>chrome.storage.local.set({settings:{chatClips:false}}));
 }else{
   browser=await firefox.launch({headless:true});context=await browser.newContext({viewport:{width:1440,height:1000}});

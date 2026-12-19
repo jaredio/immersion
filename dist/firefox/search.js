@@ -3,7 +3,7 @@
   const resultLimit = 200, minChannelQueryLength=3;
   const slug=value=>typeof value==='string'&&/^[a-z0-9_]{1,40}$/i.test(value)?value.toLowerCase():'';
   const alias=(values,key)=>Object.hasOwn(values,key)?values[key]:null;
-  function parse(input='',{allowUnscoped=false}={}){
+  function parseInput(input='',{allowUnscoped=false}={}){
     if(typeof input!=='string'||input.length>512)throw Error('Keep the query under 512 characters.');
     input=input.trim();if(/^https:\/\/(?:www\.)?kick\.com\/[\w]+\/?$/i.test(input))input=new URL(input).pathname.slice(1).replace(/\/$/,'');
     const tokens=[];let token='',quoted=false,escape=false,literal=false;
@@ -13,7 +13,8 @@
     function setType(value){const next=alias({channel:'channels',channels:'channels',clip:'clips',clips:'clips',vod:'vods',vods:'vods',video:'vods',videos:'vods'},value);if(!next)throw Error('Use type:channels, type:clips or type:vods.');if(kind&&kind!==next)throw Error('Search one type at a time: channels, clips or VODs.');kind=q.type=next;}
     function channels(value){for(const part of value.split(',')){const name=slug(part.replace(/^@/,''));if(!name)throw Error('Use a channel name after the colon.');if(!q.channels.includes(name))q.channels.push(name);}if(q.channels.length>3)throw Error('Search up to three channels at once.');}
     function date(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw Error('Dates use YYYY-MM-DD.');const time=Date.parse(value+'T00:00:00Z');if(!Number.isFinite(time)||new Date(time).toISOString().slice(0,10)!==value)throw Error('Enter a valid date.');return time;}
-    for(const entry of tokens){const token=entry.value,match=entry.literal?null:/^([a-z]+):(.*)$/i.exec(token);if(!match){if(token.startsWith('-')&&token.length>1)q.exclude.push(token.slice(1).toLowerCase());else q.terms.push(token.toLowerCase());continue;}const key=match[1].toLowerCase(),value=match[2],lower=value.toLowerCase();
+    let explicit=false;
+    for(const entry of tokens){const token=entry.value,match=entry.literal?null:/^([a-z]+):(.*)$/i.exec(token);if(!match){if(!entry.literal&&token.startsWith('-')&&token.length>1)q.exclude.push(token.slice(1).toLowerCase());else q.terms.push(token.toLowerCase());continue;}explicit=true;const key=match[1].toLowerCase(),value=match[2],lower=value.toLowerCase();
       if(['clips','clip','vods','vod','videos','channels'].includes(key)){setType(key);channels(lower);}
       else if(key==='type')setType(lower);
       else if(['channel','in'].includes(key))channels(lower);
@@ -29,11 +30,14 @@
     }
     if(q.type!=='channels'&&!q.channels.length&&!allowUnscoped)throw Error(`Choose a channel, for example ${q.type}:cobbruvs.`);
     if(q.type==='channels'&&(q.creator||q.duration||q.after!==null||q.before!==null||q.time!=='all'))throw Error('Date, duration and creator filters need clips:channel or vods:channel.');
-    if(q.type!=='channels'&&q.live!==null)throw Error('live: filters channel results.');if(q.type!=='clips'&&q.creator)throw Error('creator: filters clips.');if(q.after!==null&&q.before!==null&&q.after>q.before)throw Error('after: must come before before:.');return q;
+    if(q.type!=='channels'&&q.live!==null)throw Error('live: filters channel results.');if(q.type!=='clips'&&q.creator)throw Error('creator: filters clips.');if(q.after!==null&&q.before!==null&&q.after>q.before)throw Error('after: must come before before:.');return {query:q,explicit};
   }
-  function serialize(q){
+  const parse=(input,options)=>parseInput(input,options).query;
+  function serialize(q,{termsOnly=false}={}){
     const quote=value=>'"'+value.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';
-    const tokens=q.terms.map(quote).concat(q.exclude.map(value=>quote('-'+value)));
+    const word=value=>termsOnly&&/^[\w@]+$/.test(value)?value:quote(value);
+    const tokens=q.terms.map(word).concat(q.exclude.map(value=>'-'+word(value)));
+    if(termsOnly)return tokens.join(' ');
     if(q.type!=='channels')tokens.unshift(q.channels.length?`${q.type}:${q.channels.join(',')}`:`type:${q.type}`);else if(q.channels.length)tokens.unshift(`channel:${q.channels.join(',')}`);
     if(q.live!==null)tokens.push(`live:${q.live}`);if(q.sort==='views')tokens.push('sort:views');if(q.time!=='all')tokens.push(`time:${q.time}`);
     for(const key of ['category','creator'])if(q[key])tokens.push(`${key}:${quote(q[key])}`);
@@ -67,14 +71,14 @@
   }
   function normalize(raw,type,channel=''){
     if(!raw||typeof raw!=='object')throw Error('Kick returned an unavailable search response.');
-    let list=type==='channels'?(Array.isArray(raw.channels)?raw.channels:[raw]):type==='clips'?raw.clips:raw;
+    const list=type==='channels'?(Array.isArray(raw.channels)?raw.channels:[raw]):type==='clips'?raw.clips:raw;
     if(!Array.isArray(list))throw Error('Kick returned an unavailable search response.');const rows=[];
     for(const item of list.slice(0,300)){if(!item||typeof item!=='object')continue;
       if(type==='channels'){
         const name=slug(item.slug);if(!name||item.is_banned)continue;const live=item.isLive??item.livestream?.is_live;
         rows.push({key:'channel:'+name,type:'channel',slug:name,title:text(item.user?.username)||name,image:image(item.user?.profilePic||item.user?.profile_pic),href:`https://kick.com/${name}`,category:text(item.livestream?.categories?.[0]?.name||item.recentCategories?.[0]?.name||item.recent_categories?.[0]?.name,100),streamTitle:text(item.livestream?.session_title),live:live===true?'live':live===false||item.livestream===null?'offline':'unknown',views:count(item.livestream?.viewer_count),section:'Kick search'});
       }else if(type==='clips'){
-        if(!/^clip_[a-z0-9]{26}$/i.test(item.id)||item.is_private||item.privacy&&item.privacy!=='public'||slug(item.channel?.slug)&&slug(item.channel.slug)!==channel)continue;
+        if(typeof item.id!=='string'||!/^clip_[a-z0-9]{26}$/i.test(item.id)||item.is_private||item.privacy&&item.privacy!=='public'||slug(item.channel?.slug)&&slug(item.channel.slug)!==channel)continue;
         rows.push({key:'clip:'+item.id,type:'clip',slug:channel,title:text(item.title)||'Untitled clip',image:image(item.thumbnail_url),href:`https://kick.com/${channel}/clips/${item.id}`,category:text(item.category?.name,100),creator:slug(item.creator?.slug||item.creator?.username),views:count(item.views_count??item.views??item.view_count),duration:typeof item.duration === 'number' ? count(Math.floor(item.duration)) : count(item.duration),created:Date.parse(item.created_at)||0});
       }else{throw Error('Unsupported search response.');
       }
@@ -147,7 +151,7 @@
       if(!Array.isArray(list))throw Error('Recordings unavailable.');
       return list.slice(0,300).flatMap(item=>{
         const id=item?.id;
-        if(!vodID.test(id||'')||item.is_live||item.status!=='public'||slug(item.channel?.slug)!==channel)return [];
+        if(typeof id!=='string'||!vodID.test(id)||item.is_live||item.status!=='public'||slug(item.channel?.slug)!==channel)return [];
         return [{
           key:'vod:'+id,type:'vod',slug:channel,href:`https://kick.com/${channel}/videos/${id}`,
           title:text(item.title)||'Untitled recording',image:KickRefined.vodThumbnail(item.thumbnail?.src,id),
@@ -267,12 +271,12 @@
       controller.signal.throwIfAborted();
       return list.slice(0,300).flatMap(item=>{
         const video=item?.video,id=video?.uuid;
-        if(!vodID.test(id||'')||item.is_live||video.is_private||video.deleted_at||video.is_pruned||video.status&&video.status!=='public')return [];
+        if(typeof id!=='string'||!vodID.test(id)||item.is_live||video.is_private||video.deleted_at||video.is_pruned||video.status&&video.status!=='public')return [];
         const milliseconds=count(item.duration);
         return [{type:'vod',href:`https://kick.com/${channel}/videos/${id}`,title:text(item.session_title)||'Untitled recording',image:KickRefined.vodThumbnail(video.thumb,id)||KickRefined.vodThumbnail(item.thumbnail?.src,id),category:text(item.categories?.[0]?.name,100),views:count(item.views??video.views),duration:milliseconds===null?null:Math.floor(milliseconds/1000),created:Date.parse(video.created_at)||0}];
       });
     }
     return {search,recordings,cancel,destroy(){disposed=true;cancel();state=null;}};
   }
-  globalThis.KickRefinedSearch=Object.freeze({resultLimit,minChannelQueryLength,parse,serialize,rank,normalize,fits,image,duration,create,clipPager});
+  globalThis.KickRefinedSearch=Object.freeze({resultLimit,minChannelQueryLength,parse,parseInput,serialize,rank,normalize,fits,image,duration,create,clipPager});
 })();

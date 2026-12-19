@@ -16,7 +16,7 @@ if(engine==='firefox'){
   await context.addInitScript(()=>{const values={};window.browser={runtime:{getURL:file=>`https://kick.com/__extension/${file}`},storage:{local:{get:async()=>values,set:async patch=>Object.assign(values,patch)},onChanged:{addListener(){},removeListener(){}}}};});
 }else{
   const extension=path.join(root,'dist/chrome');
-  context=await chromium.launchPersistentContext(path.join(root,`tmp/focus-layout-${Date.now()}`),{executablePath:chromium.executablePath(),headless:true,viewport:{width:1500,height:1000},args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
+  context=await chromium.launchPersistentContext('',{executablePath:chromium.executablePath(),headless:true,viewport:{width:1500,height:1000},args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
   if(!context.serviceWorkers().length)await context.waitForEvent('serviceworker');
 }
 try{
@@ -85,6 +85,14 @@ try{
     const pane=node.parentElement.getBoundingClientRect(),edge=node.getBoundingClientRect();
     return Math.abs(edge.bottom-pane.bottom)<2&&Math.abs(edge.right-pane.right)<2;
   }),true,'the main stream uses the same bottom-right resize grip');
+  const sideGrip=workspace.getByRole('separator',{name:'Resize a',exact:true});
+  for(const [key,width] of [['Home',20],['ArrowRight',22],['End',55],['ArrowLeft',53]]){
+    await sideGrip.dispatchEvent('keydown',{key,bubbles:true});
+    assert.equal(await sideGrip.getAttribute('aria-valuenow'),String(width));
+    assert.equal(await grip.getAttribute('aria-valuenow'),String(100-width));
+  }
+  await sideGrip.dispatchEvent('dblclick');
+  await page.waitForFunction(()=>document.getElementById('kr-multi-root').shadowRoot.querySelector('.multi-divider').getAttribute('aria-valuenow')==='74');
   const beforeDrag=(await inspect()).main.width;
   await dragGrip(grip,-100);
   await page.waitForFunction(width=>document.getElementById('kr-multi-root').shadowRoot.querySelector('[data-channel="native"].multi-tile').getBoundingClientRect().width<width-20,beforeDrag);

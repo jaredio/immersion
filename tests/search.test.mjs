@@ -292,3 +292,30 @@ test('empty legacy date cursors switch to the current clip feed and preserve its
  }}).clipPager('cobbruvs');
  const first=await service.next();assert.equal(first.rows.length,1);assert.equal(first.rows[0].views,321);assert.equal(first.more,true);await service.next();assert.equal(new URL(urls.at(-1)).searchParams.get('cursor'),next);assert.equal(urls.filter(url=>new URL(url).pathname.endsWith('/cobbruvs/clips')).length,1);service.destroy();
 });
+
+test('quoted leading hyphens stay literal while exclusions survive serialization', () => {
+  const query = api.parse('clips:cobbruvs "-intro" -"end credits" -spoiler');
+  assert.deepEqual([...query.terms], ['-intro']);
+  assert.deepEqual([...query.exclude], ['end credits', 'spoiler']);
+  assert.deepEqual(api.parse(api.serialize(query)), query);
+});
+
+test('clip and recording IDs must be strings even when an array coerces to a valid ID', async () => {
+  assert.equal(api.normalize({clips:[{...clip,id:[id]}]}, 'clips', 'cobbruvs').length, 0);
+  const uuid = '12345678-1234-1234-1234-123456789abc';
+  const service = setup({fetch:async url=>url.endsWith('/videos')
+    ? Response.json([{video:{uuid:[uuid]}},{video:{uuid}}])
+    : Response.json({slug:'alpha'})}).create();
+  assert.equal((await service.recordings('alpha')).length, 1);
+});
+
+test('visible filters recognize all scope aliases and keep quoted phrases intact', () => {
+  for(const alias of ['clip','vod','videos','channels','in']) {
+    assert.equal(api.parseInput(alias+':alpha').explicit,true);
+  }
+  const {query,explicit}=api.parseInput('remote "type:clips" "-intro" -"last word"');
+  assert.equal(explicit,false);
+  const field=api.serialize(query,{termsOnly:true});
+  assert.equal(field,'remote "type:clips" "-intro" -"last word"');
+  assert.deepEqual(api.parse(field),query);
+});

@@ -214,3 +214,21 @@ test('shared links round-trip full workspace options and tolerate invalid option
   assert.equal(Object.keys(parseMultiURL(url.href).sizes).length, 0);
   assert.equal(parseMultiURL('https://kick.com/'), null);
 });
+
+test('shared links retain custom splits, audio lock and pinned chat', () => {
+  const {multiState, multiURL, parseMultiURL} = context.KickRefined;
+  const state = multiState({
+    channels: ['alpha', 'beta'],
+    studio: {mode:'custom', tree:['x', 0.65, 'alpha', 'beta'], lockAudio:true, pinChat:true}
+  });
+  const url = new URL(multiURL(state));
+  assert.deepEqual(parseMultiURL(url.href), state);
+  url.searchParams.set('immersion-studio', '{"mode":"custom","tree":"other"}');
+  assert.equal(parseMultiURL(url.href).studio.mode, 'auto');
+  url.searchParams.set('immersion-studio', '{');
+  assert.equal(parseMultiURL(url.href).studio, undefined);
+});
+
+test('missing links never become channels named null or undefined', () => {
+  for (const value of [null, undefined, false, 123]) assert.equal(context.KickRefined.channelSlug(value), null);
+});

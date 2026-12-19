@@ -1,13 +1,17 @@
 /* Bounded full-player startup. Native playback never enters this queue. */
 (() => {
   function create({limit = 2} = {}) {
-    const jobs = new Set(); let active = 0, scheduled = false, disposed = false, sequence = 0;
+    const jobs = new Set(); let active = 0, scheduled = false, disposed = false;
     function schedule() {
       if (scheduled || disposed) return;
       scheduled = true; queueMicrotask(() => {
         scheduled = false;
         while (!disposed && active < limit) {
-          const job = [...jobs].filter(item => item.state === 'queued').sort((a, b) => a.priority - b.priority || a.order - b.order)[0];
+          // Set iteration keeps insertion order for equal priorities.
+          let job;
+          for (const item of jobs) {
+            if (item.state === 'queued' && (!job || item.priority < job.priority)) job = item;
+          }
           if (!job) break;
           job.state = 'running'; active++; job.started = performance.now();
           globalThis.KickRefinedPerf?.count('startup.started');
@@ -31,7 +35,7 @@
     return {
       enqueue({start, priority = 1, timeout = 20000, onTimeout}) {
         if (disposed) return null;
-        const job = {start, priority, timeout, onTimeout, state: 'queued', order: sequence++, created: performance.now()}; jobs.add(job); schedule(); return job;
+        const job = {start, priority, timeout, onTimeout, state: 'queued', created: performance.now()}; jobs.add(job); schedule(); return job;
       },
       prioritize(job) { if (jobs.has(job)) { job.priority = 0; schedule(); } },
       complete: job => finish(job),

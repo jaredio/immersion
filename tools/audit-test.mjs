@@ -10,7 +10,7 @@ const root=fileURLToPath(new URL('../',import.meta.url)),out=path.join(root,'tmp
 const defaults=['settings-test','studio-test','browser-test','dom-test','search-test','retry-ux-test','queued-player-test','focus-layout-test','workspace-fullscreen-test','background-ui-test','player-controls-test','x-posts-test','media-test','review-checks','channel-page-test','offline-channel-test','channel-panel-test','channel-header-current-test','profile-social-test','profile-hover-reliability-test','clip-preview-test','chat-clips-test','discovery-test','hydration-test','theme-start-test','vod-page-test','clip-page-test','chat-notices-test','deleted-chat-test','moderation-notices-test','checkouts-test','support-test','reply-preview-test','full-players-test','workspace-soak-test','workspace-endurance-test'];
 const engines=process.env.KR_ENGINE?[process.env.KR_ENGINE]:['chromium','firefox'];
 if(engines.some(engine=>!['chromium','firefox'].includes(engine)))throw Error('Unknown browser engine');
-const chromiumOnly=['session-sync-test','privacy-test'];
+const chromiumOnly=['session-sync-test','privacy-test','chatbox-current-test','site-update-test','full-player-current-layout-test'];
 const cases=process.env.KR_AUDIT_CASES?process.env.KR_AUDIT_CASES.split(','):[...defaults,...chromiumOnly];
 if(cases.some(file=>!defaults.includes(file)&&!chromiumOnly.includes(file)))throw Error('Unknown audit case');
 const report=process.env.KR_AUDIT_REPORT||'browser-matrix.json';

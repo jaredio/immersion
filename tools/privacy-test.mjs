@@ -5,7 +5,7 @@ import path from 'node:path';
 import {extensionWorker} from './extension-worker.mjs';
 
 const extension=path.resolve('dist/chrome');
-const context=await chromium.launchPersistentContext(path.resolve(`tmp/privacy-test-${Date.now()}`),{
+const context=await chromium.launchPersistentContext('',{
   executablePath:chromium.executablePath(),headless:true,args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]
 });
 try{

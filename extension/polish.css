@@ -51,8 +51,8 @@ html[data-kr-enabled="true"] #chat-input-wrapper [data-testid="chat-input"][cont
 #kr-multi-root { display:block;position:relative;flex:0 0 auto;width:100%;min-width:0; }
 html[data-kr-enabled="true"] main[data-kr-multi-active="true"] #channel-content[class*="channel-desktop-reduced-banner"] { margin-block-start:0!important; }
 /* Preserve Kick's timeline and player actions in one matching control strip. */
-html[data-kr-enabled="true"] [data-kr-native-player="true"] .z-controls.bottom-0:has(button) { box-sizing:border-box!important;padding:6px 8px!important;gap:5px!important;background:linear-gradient(180deg,transparent,#09090bed 60%)!important; }
-html[data-kr-enabled="true"] [data-kr-native-player="true"] .z-controls.bottom-0 button { border:1px solid #ffffff12!important;border-radius:8px!important;background:#ffffff05!important;color:#dcdce7!important;min-width:28px;min-height:28px; }
+html[data-kr-enabled="true"] [data-kr-native-player="true"] .z-controls.bottom-0:has(button) { box-sizing:border-box!important;padding:6px 8px!important;background:linear-gradient(180deg,transparent,#09090bed 60%)!important; }
+html[data-kr-enabled="true"] [data-kr-native-player="true"] .z-controls.bottom-0 button { border:1px solid #ffffff12!important;border-radius:8px!important;background:#ffffff05!important;color:#dcdce7!important; }
 html[data-kr-enabled="true"] [data-kr-native-player="true"] .z-controls.bottom-0 button:hover { background:#ffffff12!important;color:var(--kr-accent)!important; }
 html[data-kr-enabled="true"] [data-kr-native-player="true"] .z-controls.bottom-0 [class*="bg-kick-voltGreen"] { background-color:var(--kr-accent)!important; }
 html[data-kr-enabled="true"] [data-kr-native-player="true"] [data-kr-workspace-focus] { display:inline-grid;place-items:center;padding:5px;flex:none; }

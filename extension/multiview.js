@@ -356,7 +356,7 @@
       $('#multi-grid').style.setProperty('--multi-featured',`${state.focusSize}%`);
       stage.style.setProperty('--multi-featured',`${state.focusSize}%`);
       sizing.querySelector('input').value=String(state.focusSize);sizing.querySelector('output').textContent=`${state.focusSize}%`;
-      divider.setAttribute('aria-valuenow',String(state.focusSize));divider.setAttribute('aria-valuetext',`${state.focusSize}% featured stream width`);applyTileSizes();schedulePosition();
+      divider.setAttribute('aria-valuenow',String(state.focusSize));divider.setAttribute('aria-valuetext',`${state.focusSize}% featured stream width`);applyTileSizes();
     }
     function applyTileSizes(){
       railDirty=true;
@@ -491,7 +491,21 @@
         state.layout='grid';gridElement.dataset.layout='grid';stage.dataset.layout='grid';$('#multi-layout').value='grid';state.sizes[slug]=span;applyTileSizes();
       });
       for(const type of ['pointerup','pointercancel','lostpointercapture'])tile.scope.listen(edge,type,finishResize);
-      const edgeKey=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();if(state.layout==='focus'){state.focusSize=event.key==='Home'?45:event.key==='End'?80:Math.max(45,Math.min(80,state.focusSize+(event.key==='ArrowRight'?2:-2)));applySizing();}else{state.layout='grid';state.sizes[slug]=event.key==='Home'?2:event.key==='End'?6:Math.max(2,Math.min(6,(Number(card.dataset.span)||3)+(event.key==='ArrowRight'?1:-1)));render();}persist();};
+      const edgeKey=event=>{
+        if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+        event.preventDefault();
+        if(state.layout==='focus'){
+          const featured=slug===focusKey();
+          const current=featured?state.focusSize:100-state.focusSize;
+          const next=event.key==='Home'?(featured?45:20):event.key==='End'?(featured?80:55):current+(event.key==='ArrowRight'?2:-2);
+          resizeFeatured(featured?next:100-next);
+        }else{
+          state.layout='grid';
+          state.sizes[slug]=event.key==='Home'?2:event.key==='End'?6:Math.max(2,Math.min(6,(Number(card.dataset.span)||3)+(event.key==='ArrowRight'?1:-1)));
+          render();
+        }
+        persist();
+      };
       for(const type of ['keydown','kick-refined-keydown'])tile.scope.listen(edge,type,edgeKey);
       tile.scope.listen(edge,'dblclick',()=>{delete state.sizes[slug];state.focusSize=74;render();persist();});
     }
@@ -508,15 +522,32 @@
         grid.style.gridTemplateColumns='';grid.style.gridTemplateRows='';grid.style.minHeight='';
         for(const tile of [...tiles.values(),...clipTiles.values()]){tile.card.style.gridColumn='';tile.card.style.gridRow='';}
       }
-      stage.dataset.layout=state.layout;sizing.hidden=divider.hidden=state.layout!=='focus'||count<2;applySizing();
+      stage.dataset.layout=state.layout;sizing.hidden=divider.hidden=state.layout!=='focus'||count<2;
       css(grid,'--multi-columns',count<=1?1:count<=4?2:3);css(grid,'--multi-count',Math.max(1,count));css(grid,'--multi-focus-rows',Math.max(1,count-1));
       for(const [slug,tile]of tiles)if(!state.channels.includes(slug)){tile.scope.dispose();tiles.delete(slug);}
       grid.querySelector('.multi-empty')?.remove();
       if(!count){const empty=document.createElement('div');empty.className='multi-empty';empty.textContent='Drag a channel from the sidebar, or add one using Manage.';grid.append(empty);}
-      state.channels.forEach((slug,index)=>{let tile=tiles.get(slug);if(!tile){tile=makeTile(slug);tiles.set(slug,tile);grid.append(tile.card);}tile.card.style.order=state.layout==='focus'&&state.focus===slug?-1:index;tile.card.dataset.featured=String(state.focus===slug);decorate(tile.focus,state.layout==='focus'&&state.focus===slug?'grid':'focus','Focus');tile.focus.title=state.layout==='focus'&&state.focus===slug?'Return to grid':'Focus stream';tile.focus.setAttribute('aria-label',state.layout==='focus'&&state.focus===slug?`Return to grid for ${slug}`:`Focus ${slug}`);tile.focus.setAttribute('aria-pressed',String(state.layout==='focus'&&state.focus===slug));watchPlayerViewport(tile);mountPlayer(tile);});
+      const orderedKeys=[...state.channels,...clipTiles.keys()];
+      orderedKeys.forEach((key,index)=>{
+        const clip=clipTiles.has(key);
+        let tile=clip?clipTiles.get(key):tiles.get(key);
+        if(!tile){tile=makeTile(key);tiles.set(key,tile);grid.append(tile.card);}
+        const featured=key===focusKey(),focused=featured&&state.layout==='focus';
+        attr(tile.card,'data-featured',featured);
+        css(tile.card,'order',focused?-1:index);
+        if(tile.focus){
+          decorate(tile.focus,focused?'grid':'focus','Focus');
+          attr(tile.focus,'aria-pressed',focused);
+          if(!clip){
+            tile.focus.title=focused?'Return to grid':'Focus stream';
+            attr(tile.focus,'aria-label',focused?`Return to grid for ${key}`:`Focus ${key}`);
+          }
+        }
+        if(clip)css(tile.card,'--tile-span',count===1?6:count<=4?3:2);
+        else{watchPlayerViewport(tile);mountPlayer(tile);}
+      });
       for(const [slug,tile]of tiles){const meta=catalog.get(slug);if(meta){const image=tile.card.querySelector('.multi-tile-identity img');if(image&&meta.image){if(image.getAttribute('src')!==meta.image)image.src=meta.image;image.hidden=false;}text(tile.card.querySelector('.multi-tile-identity a'),meta.title||slug);text(tile.card.querySelector('.multi-tile-identity span'),meta.category||'Kick stream');const status=tile.card.querySelector('.live-status');status.dataset.live=meta.live||'unknown';status.textContent=isNative(slug)?'Current stream':meta.live==='live'?'Live':meta.live==='offline'?'Offline':'';}}
-      for(const [key,tile]of new Map([...tiles,...clipTiles])){const featured=key===focusKey();tile.card.dataset.featured=String(featured);tile.card.style.order=state.layout==='focus'&&featured?-1:state.channels.indexOf(key)>=0?state.channels.indexOf(key):state.channels.length+[...clipTiles.keys()].indexOf(key);if(tile.focus){decorate(tile.focus,featured&&state.layout==='focus'?'grid':'focus','Focus');tile.focus.setAttribute('aria-pressed',String(featured&&state.layout==='focus'));if(!clipTiles.has(key))tile.focus.setAttribute('aria-label',featured&&state.layout==='focus'?`Return to grid for ${key}`:`Focus ${key}`);}if(clipTiles.has(key))tile.card.style.setProperty('--tile-span',count===1?6:count<=4?3:2);}
-      applyTileSizes();$('#multi-layout').value=state.layout;$('#multi-player-mode').value=state.playerMode;$('#multi-suspend-offscreen').checked=state.suspendOffscreen;
+      applySizing();$('#multi-layout').value=state.layout;$('#multi-player-mode').value=state.playerMode;$('#multi-suspend-offscreen').checked=state.suspendOffscreen;
       const select=$('#multi-chat-channel'),choices=chatChannels().map(slug=>[slug,catalog.get(slug)?.title||slug]),chatKey=JSON.stringify(choices);
       if(viewKeys.chat!==chatKey){
         viewKeys.chat=chatKey;globalThis.KickRefinedPerf?.count('view.chatPickerWrites');
@@ -655,7 +686,7 @@
     lifetime.listen($('#multi-share'),'click',async()=>{
       const field=$('#multi-share-url');field.hidden=true;
       if(!state.channels.length)return notice('Add a stream before sharing.');
-      const url=multiURL(state);
+      const url=multiURL(studio?.persistentState() || state);
       try{await navigator.clipboard.writeText(url);notice('Link copied. Recipients need Immersion installed.');}
       catch{field.value=url;field.hidden=false;field.select();notice('Copy the selected workspace link.');}
     });

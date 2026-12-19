@@ -29,6 +29,12 @@ test('queued fallback preserves a pending pause and cancels the old mount withou
   assert.equal(tile.frameMode,'embed');assert.equal(tile.pendingAction,'pause','the user request wins over default autoplay');
   assert.equal(canceled[0],jobs[0]);assert.equal(root.activeElement,title);
   const frame=tile.frame;jobs[0].start();assert.equal(tile.frame,frame,'a canceled job cannot replace the embed');
+  frame.dispatchEvent(new Event('error'));
+  assert.equal(tile.loading.children[1].hidden,true,'a failed embed cannot fall back to itself');
+  assert.equal(tile.retry.textContent,'Retry embed');
+  tile.retry.dispatchEvent(new Event('click'));
+  assert.notEqual(tile.frame,frame);
+  assert.equal(tile.frameMode,'embed','retry keeps the selected fallback player');
   service.drop(tile);tile.embedFallback=false;service.mount(tile);jobs[1].start();
   tile.frame.dispatchEvent(new Event('error'));assert.equal(tile.retry.hidden,false);
   tile.retry.focus();tile.retry.dispatchEvent(new Event('click'));

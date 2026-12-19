@@ -27,9 +27,13 @@
       const loading=document.createElement('div');loading.className='multi-player-loading';loading.hidden=mode!=='full';
       const message=document.createElement('p');message.setAttribute('role','status');message.textContent='Waiting for a full-player startup slot...';
       const fallback=document.createElement('button');fallback.type='button';fallback.textContent='Use standard embed';fallback.setAttribute('aria-label',`Use embed for ${slug}`);
-      const retry=document.createElement('button');retry.type='button';retry.textContent='Retry full player';retry.setAttribute('aria-label',`Retry full player for ${slug}`);retry.hidden=true;
+      fallback.hidden=mode==='embed';
+      const retry=document.createElement('button');retry.type='button';
+      retry.textContent=mode==='embed'?'Retry embed':'Retry full player';
+      retry.setAttribute('aria-label',`${retry.textContent} for ${slug}`);retry.hidden=true;
       const remount=embed=>{const active=tile.card.getRootNode().activeElement,focused=active===fallback||active===retry;tile.pendingAction=tile.pendingAction||(tile.playing||!tile.everLoaded?'play':'pause');tile.embedFallback=embed;drop(tile);mount(tile,{retrying:!embed});onRemount(tile);if(focused)tile.card.querySelector('.multi-tile-header a')?.focus({preventScroll:true});};
-      scope.listen(fallback,'click',()=>remount(true));scope.listen(retry,'click',()=>remount(false));
+      if(mode==='full')scope.listen(fallback,'click',()=>remount(true));
+      scope.listen(retry,'click',()=>remount(tile.embedFallback));
       loading.append(message,fallback,retry);Object.assign(tile,{loading,loadMessage:message,retry});tile.player.replaceChildren(loading);
       const start=scope.guard(()=>{
         if(!isCurrent(tile)||!tile.lifecycle.start(token))return;
@@ -48,7 +52,7 @@
         scope.listen(frame,'pointerenter',()=>tile.card.dataset.hovered='true');
         scope.listen(frame,'load',()=>{if(isCurrent(tile)&&tile.frame===frame)command(tile,isMuted(slug),{force:true});});
         scope.listen(frame,'error',()=>failed(tile,'Kick could not load this player.',token));
-        message.textContent='Loading full Kick player...';tile.frame=frame;tile.player.replaceChildren(frame,loading);bus.attach(tile);
+        message.textContent=mode==='full'?'Loading full Kick player...':'Loading embed...';tile.frame=frame;tile.player.replaceChildren(frame,loading);bus.attach(tile);
         if(mode==='full'&&!tile.pendingAction)tile.pendingAction=tile.playing||!tile.everLoaded?'play':'pause';
       });
       if(mode==='full'){

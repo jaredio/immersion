@@ -190,7 +190,6 @@ html[data-kr-enabled="true"] #chat-input-wrapper [data-testid="chat-input"] + di
 html[data-kr-enabled="true"] #send-message-button { min-height: 31px; border-radius: 7px !important; padding-inline: 15px !important; font-size: 12px !important; font-weight: 600 !important; }
 /* Current Kick composer: identity and emote controls align with the last line. */
 html[data-kr-enabled="true"] #chat-input-wrapper { box-sizing:border-box;min-width:0;align-items:flex-end!important; }
-html[data-kr-enabled="true"] #chat-input-wrapper > div:has(> [data-testid="chat-input"]) { width:0; }
 html[data-kr-enabled="true"] #chat-input-wrapper > div:has(> button[aria-label="Chat identity"]) { height:auto!important;min-height:0!important;padding:0!important;margin:0 0 5px!important;align-self:flex-end!important;flex:none; }
 html[data-kr-enabled="true"] #chat-input-wrapper :is(button[aria-label="Chat identity"],button[aria-label="Emotes"]) { box-sizing:border-box;width:30px!important;height:30px!important;min-width:30px;min-height:30px;padding:5px!important;border-radius:7px!important; }
 html[data-kr-enabled="true"] #chat-input-wrapper > button[aria-label="Emotes"] { align-self:flex-end!important;margin:0 0 5px!important; }
