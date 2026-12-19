@@ -10,10 +10,8 @@
     if(flags.krSearchReady==='true'&&pointerTypes.has(type)){
       const launcher=target?.closest?.('button[data-testid="navbar-search"],nav[data-header-scroll-nav] button[aria-label="Search"]');
       if(launcher){
-        event.stopImmediatePropagation();
-        if(type==='click'){
-          event.preventDefault();
-          launcher.dispatchEvent(new CustomEvent('kick-refined-native-search-toggle',{bubbles:true}));
+        if(type==='click'&&!launcher.dispatchEvent(new Event('kick-refined-native-search-toggle',{bubbles:true,cancelable:true}))){
+          event.preventDefault();event.stopImmediatePropagation();
         }
         return;
       }

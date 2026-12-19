@@ -1,6 +1,6 @@
 /* Public Kick search with bounded requests, explicit query syntax and no API keys. */
 (() => {
-  const resultLimit = 200;
+  const resultLimit = 200, minChannelQueryLength=3;
   const slug=value=>typeof value==='string'&&/^[a-z0-9_]{1,40}$/i.test(value)?value.toLowerCase():'';
   const alias=(values,key)=>Object.hasOwn(values,key)?values[key]:null;
   function parse(input='',{allowUnscoped=false}={}){
@@ -44,7 +44,7 @@
   function rank(rows,q,pinned=[]){
     if(q.sort==='views')return [...rows].sort((a,b)=>(b.views??-1)-(a.views??-1));
     const term=q.terms.join(' ').toLowerCase(),pins=new Set(pinned);
-    const score=row=>(term&&row.slug===term?1000:term&&row.slug.startsWith(term)?500:0)+(pins.has(row.slug)?100:0)+(row.live==='live'?10:0);
+    const score=row=>(term&&row.slug===term?1000:term&&row.title?.toLowerCase()===term?850:term&&row.slug.startsWith(term)?500:term&&row.title?.toLowerCase().startsWith(term)?300:term&&row.slug.includes(term)?150:0)+(pins.has(row.slug)?100:0)+(row.live==='live'?10:0);
     return rows.map(row=>({row,score:score(row)})).sort((a,b)=>b.score-a.score).map(item=>item.row);
   }
   const count=value=>{if(typeof value==='string'&&/^\d{1,15}$/.test(value))value=Number(value);return Number.isSafeInteger(value)&&value>=0?value:null;};
@@ -75,7 +75,7 @@
         rows.push({key:'channel:'+name,type:'channel',slug:name,title:text(item.user?.username)||name,image:image(item.user?.profilePic||item.user?.profile_pic),href:`https://kick.com/${name}`,category:text(item.livestream?.categories?.[0]?.name||item.recentCategories?.[0]?.name||item.recent_categories?.[0]?.name,100),streamTitle:text(item.livestream?.session_title),live:live===true?'live':live===false||item.livestream===null?'offline':'unknown',views:count(item.livestream?.viewer_count),section:'Kick search'});
       }else if(type==='clips'){
         if(!/^clip_[a-z0-9]{26}$/i.test(item.id)||item.is_private||item.privacy&&item.privacy!=='public'||slug(item.channel?.slug)&&slug(item.channel.slug)!==channel)continue;
-        rows.push({key:'clip:'+item.id,type:'clip',slug:channel,title:text(item.title)||'Untitled clip',image:image(item.thumbnail_url),href:`https://kick.com/${channel}/clips/${item.id}`,category:text(item.category?.name,100),creator:slug(item.creator?.slug||item.creator?.username),views:count(item.views??item.view_count),duration:typeof item.duration === 'number' ? count(Math.floor(item.duration)) : count(item.duration),created:Date.parse(item.created_at)||0});
+        rows.push({key:'clip:'+item.id,type:'clip',slug:channel,title:text(item.title)||'Untitled clip',image:image(item.thumbnail_url),href:`https://kick.com/${channel}/clips/${item.id}`,category:text(item.category?.name,100),creator:slug(item.creator?.slug||item.creator?.username),views:count(item.views_count??item.views??item.view_count),duration:typeof item.duration === 'number' ? count(Math.floor(item.duration)) : count(item.duration),created:Date.parse(item.created_at)||0});
       }else{throw Error('Unsupported search response.');
       }
     }return rows;
@@ -157,23 +157,45 @@
       });
     });
   }
-  function clipPage(channel,sort,time,cursor,signal){
+  async function currentClipPage(channel,sort,time,cursor,signal){
+    const details=await scopedChannel(channel,signal),id=KickRefined.videoChannelID(details,channel);
+    if(!id)throw Error('Clips unavailable.');
+    const params=new URLSearchParams({sort:sort==='views'?'view':'date',time});if(cursor)params.set('cursor',cursor);
+    return read(`https://web.kick.com/api/v1/channels/${id}/clips?${params}`,signal,body=>{
+      const data=json(body)?.data;if(!Array.isArray(data?.clips))throw Error('Clips unavailable.');
+      const owned=data.clips.filter(item=>slug(item?.channel?.slug)===channel);
+      return {rows:normalize({clips:owned},'clips',channel),next:typeof data.cursor==='string'&&data.cursor.length<=2048?data.cursor:''};
+    });
+  }
+  async function clipPage(channel,sort,time,cursor,signal,feed){
+    if(feed.current)return currentClipPage(channel,sort,time,cursor,signal);
     const params=new URLSearchParams({sort:sort==='views'?'view':'date',time});
     if(cursor)params.set('cursor',cursor);
-    return read(`/api/v2/channels/${channel}/clips?${params}`,signal,body=>{
+    const page=await read(`/api/v2/channels/${channel}/clips?${params}`,signal,body=>{
       const data=json(body),next=data?.nextCursor;
       return {rows:normalize(data,'clips',channel),next:typeof next==='string'&&next.length<=2048?next:''};
     });
+    // The legacy date feed can return empty, zero-view cursor pages for clips
+    // that are only present in Kick's current public feed. Keep that feed's
+    // opaque cursor for every subsequent page rather than mixing protocols.
+    if(!page.rows.length&&page.next){
+      let marker;try{marker=JSON.parse(page.next);}catch{}
+      if(marker?.view===0&&/^clip_[a-z0-9]{26}$/i.test(marker.id||'')){
+        try{const current=await currentClipPage(channel,sort,time,'',signal);feed.current=true;return current;}
+        catch{signal.throwIfAborted();}
+      }
+    }
+    return page;
   }
 
   function clipPager(channel,sort='recent'){
     let cursor='',more=true,pending=null,disposed=false;
-    const cursors=new Set(),keys=new Set(),controller=new AbortController();
+    const cursors=new Set(),keys=new Set(),controller=new AbortController(),feed={};
     return {
       next(){
         if(disposed||slug(channel)!==channel)return Promise.reject(Error('Clip feed unavailable.'));
         if(!more)return Promise.resolve({rows:[],more:false});
-        return pending??=clipPage(channel,sort,'all',cursor,controller.signal).then(page=>{
+        return pending??=clipPage(channel,sort,'all',cursor,controller.signal,feed).then(page=>{
           controller.signal.throwIfAborted();
           cursors.add(cursor);
           cursor=page.next;
@@ -197,7 +219,7 @@
       if(disposed)throw Error('Search closed.');cancel();const controller=new AbortController();active=controller;const key=JSON.stringify(q);
       if((!append&&!retryFailed)||state?.key!==key)state={key,rows:new Map(),progress:q.channels.map(channel=>({channel,cursor:'',cursors:new Set(),pages:0,loaded:0,done:false}))};const current=state;
       if(q.type==='channels'){
-        if(!q.channels.length&&!q.terms.length)return {rows:[],more:false};
+        if(!q.channels.length&&q.terms.join(' ').trim().length<minChannelQueryLength)return {rows:[],more:false};
         if(!q.channels.length){const results=await read('/api/search?'+new URLSearchParams({searched_word:q.terms.join(' ')}),controller.signal,body=>{
           const data=json(body);if(!Array.isArray(data?.channels)&&!slug(data?.slug))throw Error('Kick search is unavailable. Try again.');
           return normalize(data,'channels');
@@ -216,7 +238,7 @@
       const tasks=current.progress.filter(item=>(retryFailed?item.failed:!item.done&&!item.failed)&&item.pages<10&&item.loaded<200);let index=0,failures=0;
       await Promise.all([0,1].map(async()=>{while(index<tasks.length){const item=tasks[index++];try{
         const {rows,next}=q.type==='clips'
-          ?await clipPage(item.channel,q.sort,q.time,item.cursor,controller.signal)
+          ?await clipPage(item.channel,q.sort,q.time,item.cursor,controller.signal,item)
           :{rows:await publicRecordings(item.channel,controller.signal).catch(()=>{
             controller.signal.throwIfAborted();
             return read(`/${item.channel}/videos`,controller.signal,body=>catalog(body,item.channel));
@@ -252,5 +274,5 @@
     }
     return {search,recordings,cancel,destroy(){disposed=true;cancel();state=null;}};
   }
-  globalThis.KickRefinedSearch=Object.freeze({resultLimit,parse,serialize,rank,normalize,fits,image,duration,create,clipPager});
+  globalThis.KickRefinedSearch=Object.freeze({resultLimit,minChannelQueryLength,parse,serialize,rank,normalize,fits,image,duration,create,clipPager});
 })();

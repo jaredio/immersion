@@ -279,3 +279,16 @@ test('multi-channel pagination stops when the visible results are full', async (
   assert.equal(next.rows.length, 200);
   assert.equal(next.more, false);
 });
+
+test('an exact display name ranks above pinned partial matches',()=>{const rows=[{slug:'pinned',title:'Remote Host Highlights',live:'live'},{slug:'remotehost',title:'Remote Host',live:'offline'}];assert.equal(api.rank(rows,api.parse('"Remote Host"'),['pinned'])[0].slug,'remotehost');});
+
+test('short global queries wait for Kick minimum length without making a request',async()=>{let requests=0;const service=setup({fetch:async()=>{requests++;return Response.json({channels:[]});}}).create();for(const query of ['j','jj']){const result=await service.search(api.parse(query));assert.equal(result.rows.length,0);assert.equal(result.more,false);}assert.equal(requests,0);await service.search(api.parse('jjj'));assert.equal(requests,1);});
+
+test('empty legacy date cursors switch to the current clip feed and preserve its cursor',async()=>{
+ const urls=[],next='opaque-next==';const service=setup({fetch:async url=>{urls.push(url);const u=new URL(url);
+  if(u.pathname==='/api/v2/channels/cobbruvs')return Response.json({id:42,slug:'cobbruvs'});
+  if(u.hostname==='web.kick.com'){assert.equal(u.pathname,'/api/v1/channels/42/clips');return Response.json({data:{clips:[{...clip,views:undefined,views_count:321},{...clip,id:'clip_01M5VG3B8WEFY068DP0GCHKSGX',channel:{slug:'wrong'}}],cursor:u.searchParams.has('cursor')?'':next}});}
+  return Response.json({clips:[],nextCursor:JSON.stringify({view:0,id})});
+ }}).clipPager('cobbruvs');
+ const first=await service.next();assert.equal(first.rows.length,1);assert.equal(first.rows[0].views,321);assert.equal(first.more,true);await service.next();assert.equal(new URL(urls.at(-1)).searchParams.get('cursor'),next);assert.equal(urls.filter(url=>new URL(url).pathname.endsWith('/cobbruvs/clips')).length,1);service.destroy();
+});

@@ -21,7 +21,9 @@
     scope.listen(document,'kick-refined-native-search-focusin',event=>{if(enabled&&inputs.has(event.target)){active=event.target;onOpen(active);}});
     scope.listen(document,'kick-refined-native-search-input',event=>{if(enabled&&inputs.has(event.target)){active=event.target;onInput(active);}});
     scope.listen(document,'kick-refined-native-search-keydown',event=>{if(enabled&&inputs.has(event.target)){active=event.target;onKeydown(event,active);}});
-    scope.listen(document,'kick-refined-native-search-toggle',event=>{if(enabled)onToggle(event.target);});
+    scope.listen(document,'kick-refined-native-search-toggle',event=>{if(enabled){event.preventDefault();onToggle(event.target);}});
+    // Also handle the launcher in the content-script world if the page bridge is absent.
+    scope.listen(document,'click',event=>{if(!enabled)return;const launcher=event.target.closest?.('button[data-testid="navbar-search"],nav[data-header-scroll-nav] button[aria-label="Search"]');if(!launcher)return;event.preventDefault();event.stopImmediatePropagation();onToggle(launcher);},true);
     scope.defer(()=>{delete document.documentElement.dataset.krSearchReady;for(const input of inputs.keys())restore(input);active=null;});
     return {refresh,get input(){return active;},expanded(value){for(const input of inputs.keys())input.setAttribute('aria-expanded',String(value&&input===active));},sync(value){query=value;for(const input of inputs.keys())if(input.value!==value)input.value=value;},destroy:()=>scope.dispose()};
   }

@@ -15,7 +15,7 @@
   let host, shadow, settingsDialog, palette, updateForm, sidebar, multi, clips, clipBridge, xPosts, mediaCards, replyPreviews, notices, support, channelPanel, checkouts;
   let channels = [], shown = [], selected = 0, highlightedOption = null;
   let searchService,searchLoad;
-  let searchQuery=null,searchRows=[],searchBusy=false,searchError='',searchWarning='',searchMore=false,searchFailed=false,searchTimer=0,searchRevision=0;
+  let searchFilters=null,searchChannelContext=[],searchQuery=null,searchRows=[],searchBusy=false,searchError='',searchWarning='',searchMore=false,searchFailed=false,searchTimer=0,searchRevision=0;
   let searchInputs=[],searchOptions=new Map(),searchStatusKey='',emptySearch=null;
   let refreshTimer, routeTimer, routeTimeout, previousFocus;
   let pendingRefresh = 0;
@@ -126,9 +126,9 @@
       <dialog id="switch-dialog" class="palette search-palette" aria-label="Search Kick">
         <div class="search-window-bar" tabindex="0" aria-label="Move search window" title="Drag to move · Arrow keys move · Double-click to center"><span class="search-window-title">Search Kick</span><span class="window-grip" aria-hidden="true">⠿</span><button id="search-center" title="Center and reset size" aria-label="Reset search window">↺</button><button class="close" aria-label="Close channel switcher">×</button></div>
         <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="channel-search" type="search" placeholder="Find a channel, clip or recording…" aria-label="Search Kick" role="combobox" aria-autocomplete="list" aria-controls="channel-results" aria-describedby="search-status" aria-expanded="true" autocomplete="off"><kbd>Alt K</kbd></div>
-        <div class="search-tools"><div class="search-types" role="group" aria-label="Search type"><button data-search-type="channels" aria-pressed="true">Channels</button><button data-search-type="clips" aria-pressed="false">Clips</button><button data-search-type="vods" aria-pressed="false">VODs</button></div></div>
-        <div class="search-media-filters" hidden><label>Channel<input id="search-scope" aria-label="Search channel" placeholder="Channel name" autocomplete="off" spellcheck="false"></label><label>Posted<select id="search-time" aria-label="Search time"><option value="all">Any time</option><option value="day">Today</option><option value="week">This week</option><option value="month">This month</option></select></label></div>
-        <div class="search-sort"><label>Sort<select id="search-sort" aria-label="Search sort"><option value="recent">Relevance</option><option value="views">Most viewed</option></select></label><details class="search-guide"><summary title="Search filters" aria-label="Search filters">Advanced</summary><div><p><code>clips:cobbruvs sort:views</code><br><code>vods:xqc "road trip"</code><br><code>clips:cobbruvs,xqc time:week views:&gt;100</code></p><p>Combine <code>channel:</code>, <code>category:"Just Chatting"</code>, <code>after:2026-10-01</code>, <code>before:</code>, <code>creator:</code>, <code>duration:&lt;60</code>, quoted phrases and <code>-words</code>. Channels support <code>live:true</code>. Sort by <code>recent</code> or <code>views</code>.</p></div></details></div>
+        <div class="search-tools"><div class="search-types" role="group" aria-label="Search type"><button data-search-type="channels" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2"/></svg><span>Channels</span></button><button data-search-type="clips" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m8 5 10 7-10 7z"/></svg><span>Clips</span></button><button data-search-type="vods" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 3h16v18H4zM4 8h16M4 16h16"/></svg><span>VODs</span></button></div></div>
+        <div class="search-media-filters" hidden><label>From<input id="search-scope" aria-label="Search channel" placeholder="Channel name" autocomplete="off" spellcheck="false"></label><label>Posted<select id="search-time" aria-label="Search time"><option value="all">Any time</option><option value="day">Today</option><option value="week">This week</option><option value="month">This month</option></select></label></div>
+        <div class="search-sort"><label>Sort<select id="search-sort" aria-label="Search sort"><option value="recent">Relevance</option><option value="views">Most viewed</option></select></label><button type="button" id="search-advanced-toggle" aria-label="Search filters" aria-expanded="false" aria-controls="search-advanced-panel">Advanced</button></div><section id="search-advanced-panel" class="search-guide" aria-labelledby="search-advanced-toggle" hidden><div><div class="search-advanced-fields"><label>Category<input id="search-category" aria-label="Search category" placeholder="Any category" autocomplete="off"></label><label data-search-creator>Creator<input id="search-creator" aria-label="Clip creator" placeholder="Any creator" autocomplete="off"></label><label data-search-media>Minimum views<input id="search-min-views" aria-label="Minimum views" type="number" min="0" placeholder="Any"></label><label data-search-media>Maximum length (seconds)<input id="search-max-duration" aria-label="Maximum length in seconds" type="number" min="0" placeholder="Any"></label><label class="search-live-filter" data-search-live><input id="search-live-only" aria-label="Live channels only" type="checkbox">Live channels only</label></div><p class="search-query-help">You can also type advanced filters:</p><p><code>clips:cobbruvs sort:views</code><br><code>vods:xqc "road trip"</code><br><code>clips:cobbruvs,xqc time:week views:&gt;100</code></p><p>Combine <code>channel:</code>, <code>category:"Just Chatting"</code>, <code>after:2026-10-01</code>, <code>before:</code>, <code>creator:</code>, <code>duration:&lt;60</code>, quoted phrases and <code>-words</code>. Channels support <code>live:true</code>. Sort by <code>recent</code> or <code>views</code>.</p></div></section>
         <div id="search-status" class="search-status" role="status" aria-live="polite"></div>
         <div class="results" id="channel-results" role="listbox" aria-label="Search results"></div><button id="search-more" class="search-more" hidden>Load more clips</button>
         <div class="footer"><span id="result-count"></span></div><div class="search-resize" tabindex="0" role="button" aria-label="Resize search window" title="Drag to resize · Arrow keys adjust"></div>
@@ -174,9 +174,17 @@
     palette.addEventListener('dragover',event=>{if(!drag)return;event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect='none';palette.dataset.cancelDrop='true';});
     palette.addEventListener('dragleave',event=>{if(!palette.contains(event.relatedTarget))delete palette.dataset.cancelDrop;});
     palette.addEventListener('drop',event=>{if(!drag)return;event.preventDefault();event.stopPropagation();endDrag();});
+    shadow.querySelector('#search-advanced-toggle').addEventListener('click',()=>{
+      const panel=shadow.querySelector('#search-advanced-panel'),button=shadow.querySelector('#search-advanced-toggle');
+      panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));
+    });
     for(const button of palette.querySelectorAll('[data-search-type]'))button.addEventListener('click',()=>changeSearchFilters({type:button.dataset.searchType}));
     shadow.querySelector('#search-sort').addEventListener('change',event=>changeSearchFilters({sort:event.target.value}));
     shadow.querySelector('#search-time').addEventListener('change',event=>changeSearchFilters({time:event.target.value}));
+    shadow.querySelector('#search-category').addEventListener('change',event=>changeSearchFilters({category:event.target.value.trim().toLowerCase()}));
+    shadow.querySelector('#search-creator').addEventListener('change',event=>changeSearchFilters({creator:event.target.value.trim().replace(/^@/,'').toLowerCase()}));
+    shadow.querySelector('#search-live-only').addEventListener('change',event=>changeSearchFilters({live:event.target.checked?true:null}));
+    for(const [id,key,op]of [['search-min-views','views','>='],['search-max-duration','duration','<=']])shadow.querySelector('#'+id).addEventListener('change',event=>changeSearchFilters({[key]:event.target.value===''?null:{op,value:Math.max(0,Number(event.target.value))}}));
     shadow.querySelector('#search-scope').addEventListener('change',event=>changeSearchFilters({channels:event.target.value.split(',').map(name=>name.trim().replace(/^@/,''))}));
     const scopeKeydown=event=>{if(event.key==='Enter'){event.preventDefault();changeSearchFilters({channels:event.target.value.split(',').map(name=>name.trim().replace(/^@/,''))});}};
     for(const type of ['keydown','kick-refined-keydown'])shadow.querySelector('#search-scope').addEventListener(type,scopeKeydown);
@@ -247,7 +255,7 @@
   function openPalette({keepQuery=false,returnFocus}={}) {
     if (settingsDialog.open) settingsDialog.close();
     previousFocus = returnFocus || shadow.activeElement || document.activeElement;
-    if(!palette.open){collectChannels();selected=0;if(!keepQuery)shadow.querySelector('#channel-search').value='';updateSearch();palette.show();}
+    if(!palette.open){collectChannels();selected=0;if(!keepQuery){shadow.querySelector('#channel-search').value='';searchFilters=null;searchChannelContext=[];}updateSearch();palette.show();}
     searchWindow.open();nativeSearch.expanded(false);placeToolbar();shadow.querySelector('#channel-search').focus();
   }
   function openNativeSearch(input){
@@ -359,19 +367,39 @@
       if(disposed||!palette.open)return;
     }
     const q=searchQuery?{...searchQuery,channels:[...searchQuery.channels]}:KickRefinedSearch.parse('');
-    if(patch.type&&patch.type!==q.type){q.type=patch.type;q.creator='';if(q.type==='channels'){q.channels=[];q.after=q.before=null;q.duration=null;q.time='all';}else{q.live=null;}}
-    Object.assign(q,patch);shadow.querySelector('#channel-search').value=KickRefinedSearch.serialize(q);updateSearch();
+    const field=shadow.querySelector('#channel-search'),explicit=/\b(?:clips|vods|type|channel|in|sort|time|category|creator|after|before|views|duration|live):/i.test(field.value);
+    if(patch.type&&patch.type!==q.type){
+      if(q.channels.length)searchChannelContext=[...q.channels];
+      if(patch.type!=='channels'&&!q.channels.length){
+        const candidate=q.terms.length===1?q.terms[0].replace(/^@/,'').toLowerCase():'';
+        const exact=shown.find(row=>row.type==='channel'&&(row.slug===candidate||row.title?.toLowerCase()===q.terms.join(' ').toLowerCase()));
+        const matches=shown.filter(row=>row.type==='channel'),unique=matches.length===1&&candidate&&(matches[0].slug.startsWith(candidate)||matches[0].title?.toLowerCase().startsWith(candidate))?matches[0].slug:'';
+        const inferred=exact?.slug||unique||(/^[a-z0-9_]{1,40}$/.test(candidate)?candidate:'');
+        q.channels=inferred?[inferred]:searchChannelContext.length?[...searchChannelContext]:[KickRefinedChannelPage.routeSlug()||channelSlug(location.pathname,location.origin)].filter(Boolean);
+        if(inferred)q.terms=[];
+      }
+      q.type=patch.type;q.creator='';if(q.type==='channels'){q.channels=[];q.after=q.before=null;q.duration=null;q.time='all';}else{q.live=null;}
+    }
+    Object.assign(q,patch);if(Object.hasOwn(patch,'channels')||q.channels.length)searchChannelContext=[...q.channels];
+    searchFilters=explicit?null:{...q,channels:[...q.channels]};
+    field.value=explicit?KickRefinedSearch.serialize(q):q.terms.map(term=>term.includes(' ')?JSON.stringify(term):term).concat(q.exclude.map(term=>'-'+term)).join(' ');updateSearch(true);
   }
   function syncSearchFilters(){
     if(!searchQuery)return;const q=searchQuery,media=q.type!=='channels';
     for(const button of palette.querySelectorAll('[data-search-type]')){const value=String(button.dataset.searchType===q.type);if(button.getAttribute('aria-pressed')!==value)button.setAttribute('aria-pressed',value);}
+    const field=shadow.querySelector('#channel-search'),placeholder=media?`Search ${q.type==='vods'?'recordings':'clips'}${q.channels.length?' from '+q.channels.join(', '):''}…`:'Search channels, clips or recordings…';if(field.placeholder!==placeholder)field.placeholder=placeholder;
     const filters=palette.querySelector('.search-media-filters');if(filters.hidden!==!media)filters.hidden=!media;
     // Native select popups preview choices before committing a change. Background
     // renders must not reset that preview or rebuild the open popup's options.
     for(const [id,value]of [['search-scope',q.channels.join(',')],['search-time',q.time],['search-sort',q.sort]]){const field=shadow.querySelector('#'+id);if(shadow.activeElement!==field&&field.value!==value)field.value=value;}
+    for(const [id,value]of [['search-category',q.category],['search-creator',q.creator],['search-min-views',q.views?.op==='>='?q.views.value:''],['search-max-duration',q.duration?.op==='<='?q.duration.value:'']]){const node=shadow.querySelector('#'+id);if(shadow.activeElement!==node&&node.value!==String(value??''))node.value=String(value??'');}
+    shadow.querySelector('#search-live-only').checked=q.live===true;
+    palette.querySelector('[data-search-creator]').hidden=q.type!=='clips';
+    palette.querySelector('[data-search-live]').hidden=media;
+    for(const node of palette.querySelectorAll('[data-search-media]'))node.hidden=!media;
     const option=shadow.querySelector('#search-sort option[value="recent"]'),label=media?'Newest':'Relevance';if(option.textContent!==label)option.textContent=label;
   }
-  function updateSearch(){
+  function updateSearch(immediate=false){
     nativeSearch?.sync(shadow.querySelector('#channel-search').value);
     if(!searchService){
       if(!searchLoad)void ensureSearch().then(()=>{if(palette.open&&!disposed)updateSearch();}).catch(()=>{
@@ -379,9 +407,10 @@
       });
       if(!searchService)return;
     }
-    shown=[];selected=0;searchRevision++;clearTimeout(searchTimer);searchService?.cancel();searchRows=[];searchMore=false;searchError=searchWarning='';searchFailed=false;
-    try{searchQuery=KickRefinedSearch.parse(shadow.querySelector('#channel-search').value,{allowUnscoped:true});}catch(error){searchQuery=null;searchError=error.message;searchBusy=false;renderResults();return;}
-    searchBusy=searchQuery.type==='channels'?!!searchQuery.terms.length||!!searchQuery.channels.length:!!searchQuery.channels.length;renderResults();if(searchBusy){const revision=searchRevision;searchTimer=setTimeout(()=>loadSearch(revision),220);}
+    const previousRows=searchRows;shown=[];selected=0;searchRevision++;clearTimeout(searchTimer);searchService?.cancel();searchRows=[];searchMore=false;searchError=searchWarning='';searchFailed=false;
+    try{const text=shadow.querySelector('#channel-search').value;searchQuery=KickRefinedSearch.parse(text,{allowUnscoped:true});if(searchFilters&&!/\b(?:clips|vods|type|channel|in|sort|time|category|creator|after|before|views|duration|live):/i.test(text))searchQuery={...searchFilters,terms:searchQuery.terms,exclude:searchQuery.exclude,channels:[...searchFilters.channels]};else searchFilters=null;searchQuery=KickRefinedSearch.parse(KickRefinedSearch.serialize(searchQuery),{allowUnscoped:true});}catch(error){searchQuery=null;searchError=error.message;searchBusy=false;renderResults();return;}
+    searchRows=previousRows.filter(row=>({channel:'channels',clip:'clips',vod:'vods'})[row.type]===searchQuery.type&&KickRefinedSearch.fits(row,searchQuery));
+    searchBusy=searchQuery.type==='channels'?searchQuery.terms.join(' ').trim().length>=KickRefinedSearch.minChannelQueryLength||!!searchQuery.channels.length:!!searchQuery.channels.length;renderResults();if(searchBusy){const revision=searchRevision;searchTimer=setTimeout(()=>loadSearch(revision),immediate===true?0:140);}
   }
   async function loadSearch(revision,append=false,retryFailed=false){
     if(!searchQuery||searchQuery.type!=='channels'&&!searchQuery.channels.length||revision!==searchRevision||!palette.open)return;searchBusy=true;searchError='';renderResults();
@@ -463,13 +492,14 @@
     return option;
   }
   function renderSearchStatus(results){
+    const shortQuery=searchQuery?.type==='channels'&&!searchQuery.channels.length&&searchQuery.terms.join(' ').trim().length>0&&searchQuery.terms.join(' ').trim().length<KickRefinedSearch.minChannelQueryLength;
     if (!shown.length) {
       if(!emptySearch){emptySearch=document.createElement('p');emptySearch.className='empty';}
-      emptySearch.textContent = searchBusy?'Searching…':searchError?'':searchQuery?.type==='channels'?'No matching channels.':searchQuery&&!searchQuery.channels.length?`Choose a channel to browse ${searchQuery.type==='vods'?'VODs':'clips'}.`:`No matching ${searchQuery?.type||'results'} loaded.`;
+      emptySearch.textContent = searchBusy?'Searching…':searchError?'':shortQuery?'Type at least 3 characters to search all channels.':searchQuery?.type==='channels'?'No matching channels.':searchQuery&&!searchQuery.channels.length?`Choose a channel to browse ${searchQuery.type==='vods'?'VODs':'clips'}.`:`No matching ${searchQuery?.type||'results'} loaded.`;
       if(emptySearch.parentNode!==results)results.append(emptySearch);
     }else emptySearch?.remove();
     shadow.querySelector('#result-count').textContent = `${shown.length} ${searchQuery?.type==='vods'?(shown.length===1?'VOD':'VODs'):searchQuery?.type==='clips'?(shown.length===1?'clip':'clips'):(shown.length===1?'channel':'channels')}`;
-    const status=shadow.querySelector('#search-status');status.textContent=searchError||searchWarning||(searchBusy?'Searching Kick...':'');status.hidden=!status.textContent;status.dataset.error=String(!!searchError);
+    const status=shadow.querySelector('#search-status');status.textContent=searchError||searchWarning||(searchBusy?'Searching Kick...':shortQuery&&shown.length?'Showing sidebar matches. Type 3 characters to search all channels.':'');status.hidden=!status.textContent;status.dataset.error=String(!!searchError);
     if((searchError||searchFailed)&&searchQuery){const retry=document.createElement('button');retry.type='button';retry.className='search-retry';retry.textContent='Retry';retry.disabled=searchBusy;retry.addEventListener('click',()=>loadSearch(searchRevision,false,true));status.append(retry);}
     const more=shadow.querySelector('#search-more');more.hidden=!searchMore;more.disabled=searchBusy;
   }

@@ -75,7 +75,7 @@ try{
  await sort.evaluate(node=>{window.sortChanges=0;window.sortObserver=new MutationObserver(records=>sortChanges+=records.length);sortObserver.observe(node,{subtree:true,childList:true,characterData:true});window.positionChanges=0;window.positionObserver=new MutationObserver(records=>positionChanges+=records.length);positionObserver.observe(node.closest('dialog'),{attributes:true,attributeFilter:['style']});const marker=document.createElement('span');marker.id='search-refresh-marker';marker.style.cssText='position:fixed;width:0;height:0;overflow:hidden';document.querySelector('nav').append(marker);window.sortRefreshTimer=setInterval(()=>marker.textContent=String(performance.now()),50);});
  if(engine==='chromium'&&process.platform==='darwin'){await sort.focus();await page.waitForTimeout(700);await sort.selectOption('views');}
  else{await sort.click();await page.waitForTimeout(700);await page.keyboard.press('End');await page.keyboard.press('Enter');}
- await page.waitForFunction(()=>document.querySelector('nav input').value.includes('sort:views'));assert.equal(await sort.inputValue(),'views','sort selection commits through background updates');
+ await page.waitForFunction(()=>document.getElementById('kr-root').shadowRoot.querySelector('#search-sort').value==='views');assert.equal(await native.inputValue(),'remote','visible filters do not add duplicate query syntax');assert.equal(await sort.inputValue(),'views','sort selection commits through background updates');
  const popupChanges=await page.evaluate(()=>{clearInterval(sortRefreshTimer);sortObserver.disconnect();positionObserver.disconnect();document.getElementById('search-refresh-marker').remove();return {options:sortChanges,position:positionChanges};});assert.deepEqual(popupChanges,{options:0,position:0},'background updates do not rewrite options or unchanged popup geometry');
  await sort.selectOption('recent');await native.fill('remote');await palette.locator('#channel-results').getByRole('option').filter({hasText:'Remote Host'}).waitFor();
  const resultBefore=await palette.locator('#channel-results').getByRole('option').textContent();
@@ -116,6 +116,7 @@ try{
  await input.press('Escape');await palette.waitFor({state:'hidden'});
  await launcher.evaluate(node=>{node.removeAttribute('data-testid');node.setAttribute('aria-label','Search');node.closest('nav').setAttribute('data-header-scroll-nav','true');});
  await page.locator('nav[data-header-scroll-nav] button[aria-label="Search"]').click();await palette.waitFor({state:'visible'});assert.equal(await palette.getAttribute('data-search-mode'),'floating','new Kick search launcher opens our utility panel');assert.equal(await page.evaluate(()=>kickFallbacks),0);await input.press('Escape');
+ await page.evaluate(()=>document.documentElement.dataset.krSearchReady='false');await page.locator('nav[data-header-scroll-nav] button[aria-label="Search"]').click();await palette.waitFor({state:'visible'});assert.equal(await page.evaluate(()=>kickFallbacks),0,'content-world launcher works even without the page bridge');await input.press('Escape');await page.evaluate(()=>document.documentElement.dataset.krSearchReady='true');
  await page.locator('nav[data-header-scroll-nav] button[aria-label="Search"]').evaluate(node=>node.remove());
  await page.evaluate(()=>{const field=document.getElementById('search-fixture-field');field.replaceWith(field.querySelector('input'));for(const selector of ['#search-fixture-outside','[data-testid="navbar-search"]'])document.querySelector(selector)?.remove();});
 
@@ -127,12 +128,22 @@ try{
  await enableExtension(true);await page.waitForFunction(()=>document.querySelector('nav input').hasAttribute('data-kr-native-search'));
 
  await page.keyboard.press('Alt+k');
+ const beforeShort=requests.length;await input.fill('jj');await palette.getByText('Type at least 3 characters to search all channels.',{exact:true}).waitFor();await page.waitForTimeout(220);assert.equal(requests.length,beforeShort,'short global queries never hit the rejecting endpoint');assert.equal(await palette.getByRole('button',{name:'Retry',exact:true}).count(),0);
  const unscopedRequests=requests.length;await input.fill('type:clips');await palette.getByText('Choose a channel to browse clips.',{exact:true}).waitFor();await page.waitForTimeout(280);assert.equal(requests.length,unscopedRequests,'an unscoped media tab makes no request');
  await input.fill('remote');await palette.locator('#channel-results').getByRole('option').filter({hasText:'Remote Host'}).waitFor();
+ await palette.locator('#search-advanced-toggle').click();
+ const originalSearchStyle=await palette.getAttribute('style');
+ for(const [width,height]of [[680,680],[420,560],[360,520]]){
+  await palette.evaluate((node,size)=>{node.style.width=size[0]+'px';node.style.height=size[1]+'px';},[width,height]);
+  const geometry=await palette.evaluate(node=>{const box=n=>{const r=n.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right};};return {toolbar:box(node.querySelector('.search-sort')),advanced:box(node.querySelector('#search-advanced-panel')),results:box(node.querySelector('.results')),footer:box(node.querySelector('.footer')),panel:box(node)};});
+  assert.ok(geometry.toolbar.bottom<=geometry.advanced.top,'sort toolbar stays above Advanced');assert.ok(geometry.advanced.bottom<=geometry.results.top,'Advanced never overlaps results');assert.ok(geometry.advanced.left>=geometry.panel.left&&geometry.advanced.right<=geometry.panel.right,'Advanced stays within the search window');assert.ok(geometry.results.bottom<=geometry.footer.top+1,'results stay above the footer');
+ }
+ await palette.evaluate((node,style)=>node.setAttribute('style',style),originalSearchStyle);
+ await palette.getByRole('textbox',{name:'Search category',exact:true}).fill('IRL');await palette.getByRole('textbox',{name:'Search category',exact:true}).press('Tab');await palette.getByRole('textbox',{name:'Search category',exact:true}).fill('');await palette.getByRole('textbox',{name:'Search category',exact:true}).press('Tab');await palette.locator('#search-advanced-toggle').click();
  const mediaTabRequests=requests.length;const remoteAvatar=palette.locator('#channel-results').getByRole('option').filter({hasText:'Remote Host'}).locator('.avatar');await remoteAvatar.locator('img').evaluate(image=>image.decode());const avatarBox=await remoteAvatar.boundingBox(),photoBox=await remoteAvatar.locator('img').boundingBox();assert.equal(avatarBox.width,42);assert.equal(avatarBox.height,42);assert.deepEqual(photoBox,avatarBox,'portrait images stay inside the fixed avatar circle');
- await palette.getByRole('button',{name:'Clips',exact:true}).click();assert.equal(await palette.getByRole('textbox',{name:'Search channel',exact:true}).inputValue(),'','media tabs do not insert the current channel or selected result');
- await palette.getByRole('button',{name:'VODs',exact:true}).click();assert.equal(await palette.getByRole('textbox',{name:'Search channel',exact:true}).inputValue(),'');
- await page.waitForTimeout(280);assert.equal(requests.length,mediaTabRequests,'switching unscoped media tabs fetches no channel catalog');
+ await palette.getByRole('button',{name:'Clips',exact:true}).click();assert.equal(await palette.getByRole('textbox',{name:'Search channel',exact:true}).inputValue(),'remotehost','media tabs carry the matching channel without retyping');
+ await palette.getByRole('button',{name:'VODs',exact:true}).click();assert.equal(await palette.getByRole('textbox',{name:'Search channel',exact:true}).inputValue(),'remotehost');assert.equal(await input.inputValue(),'','the query field is free to search titles');
+ await page.waitForTimeout(280);assert.ok(requests.length>mediaTabRequests,'switching media tabs loads the carried channel catalog');
  await input.fill('clips:cobbruvs');await palette.locator('#channel-results').getByRole('option').filter({hasText:'Road trip one'}).waitFor();await palette.getByRole('button',{name:'VODs',exact:true}).click();assert.equal(await palette.getByRole('textbox',{name:'Search channel',exact:true}).inputValue(),'cobbruvs','explicit channel scopes survive type changes');
  await palette.getByRole('button',{name:'Clips',exact:true}).click();
 
