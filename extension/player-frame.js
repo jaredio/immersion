@@ -12,6 +12,7 @@
   let knownVideos=[];
   const chromeStyle=document.createElement('style');chromeStyle.textContent='.z-controls.bottom-0 input{accent-color:var(--kr-player-accent,#b0ff8c)}.z-controls.bottom-0 [class*=bg-kick-voltGreen]{background-color:var(--kr-player-accent,#b0ff8c)!important}';
   chromeStyle.textContent+=`
+    [data-page-background],canvas[class*="--ambient-"]{display:none!important}
     .z-controls:not(:has([data-kr-unified-row])):not(:is(${nativeDialog},[role="menu"]) .z-controls){visibility:hidden!important}
     [data-kr-unified-bar]{position:fixed!important;inset:auto auto 0 0!important}
     html[data-kr-player-scaled] [data-kr-unified-bar]{width:calc(100% * var(--kr-player-scale))!important;max-width:none!important;scale:var(--kr-player-inverse)!important;transform-origin:bottom left!important}
@@ -34,7 +35,7 @@
     const waiting=hasWorkspaceControls?null:controlsRoot.querySelector(`${nativeControls}:has(button)`);
     if(waiting!==pendingControls){pendingControls=waiting;controlsRetryUntil=waiting?Date.now()+5000:0;}
     if(waiting&&Date.now()<controlsRetryUntil)statusTimer=setTimeout(report,150);
-    const status={hasVideo:!!video,readyState:video?.readyState||0,playing:!!video&&!video.paused&&!video.ended,muted:video?.muted??true,volume:video?.volume??desired.volume,hasWorkspaceControls,fullPlayerIsolated:fullPlayer&&!!document.querySelector('[data-kr-full-player-root]'),error};
+    const status={hasVideo:!!video,videoWidth:video?.videoWidth||0,videoHeight:video?.videoHeight||0,readyState:video?.readyState||0,playing:!!video&&!video.paused&&!video.ended,muted:video?.muted??true,volume:video?.volume??desired.volume,hasWorkspaceControls,fullPlayerIsolated:fullPlayer&&!!document.querySelector('[data-kr-full-player-root]'),error};
     const signature=JSON.stringify(status);if(signature===lastStatus){globalThis.KickRefinedPerf?.count('frame.statusSuppressed');return;}lastStatus=signature;
     send('kick-refined:status',status);
   }
@@ -89,7 +90,7 @@
     syncPlaybackControls(current);let added=false;
     for(const video of all)if(!wired.has(video)){
       wired.add(video);added=true;settings(video);
-      for(const event of ['play','pause','ended','loadedmetadata','loadeddata','canplay','playing','waiting','error'])video.addEventListener(event,scheduleStatus);
+      for(const event of ['play','pause','ended','resize','loadedmetadata','loadeddata','canplay','playing','waiting','error'])video.addEventListener(event,scheduleStatus);
       video.addEventListener('volumechange',()=>{
         if(disposed||video.isConnected===false||!isStreamVideo(video))return;
         if(Date.now()<gestureUntil&&(video.muted!==desired.muted||Math.abs(video.volume-desired.volume)>.001)&&video===primary()){

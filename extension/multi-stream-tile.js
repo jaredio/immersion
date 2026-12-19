@@ -29,6 +29,7 @@
       const volume=document.createElement('label');volume.className='multi-volume';
       tile.slider=document.createElement('input');tile.slider.type='range';tile.slider.min='0';tile.slider.max='100';tile.slider.step='1';tile.slider.setAttribute('aria-label',`Volume for ${slug}`);
       tile.level=document.createElement('output');tile.level.textContent='100%';volume.append(tile.slider,tile.level);audioControl.append(volume);
+      if(globalThis.KickRefinedPlayerControls?.bindVolumeRange)tile.scope.defer(KickRefinedPlayerControls.bindVolumeRange(tile.slider));
       tile.scope.listen(tile.slider,'input',()=>onAction('volume',tile));
       tile.scope.listen(tile.slider,'change',()=>onAction('persist',tile));
       tile.pause=button('Play',()=>onAction('pause',tile));

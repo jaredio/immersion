@@ -188,6 +188,37 @@ html[data-kr-enabled="true"] #chat-input-wrapper button { background: transparen
 html[data-kr-enabled="true"] #chat-input-wrapper button:hover { color: #ececf0; background: #ffffff07 !important; }
 html[data-kr-enabled="true"] #chat-input-wrapper [data-testid="chat-input"] + div { left: 4px !important; font-weight: 400 !important; color: #737380 !important; }
 html[data-kr-enabled="true"] #send-message-button { min-height: 31px; border-radius: 7px !important; padding-inline: 15px !important; font-size: 12px !important; font-weight: 600 !important; }
+/* Current Kick composer: identity and emote controls align with the last line. */
+html[data-kr-enabled="true"] #chat-input-wrapper { box-sizing:border-box;min-width:0;align-items:flex-end!important; }
+html[data-kr-enabled="true"] #chat-input-wrapper > div:has(> [data-testid="chat-input"]) { width:0; }
+html[data-kr-enabled="true"] #chat-input-wrapper > div:has(> button[aria-label="Chat identity"]) { height:auto!important;min-height:0!important;padding:0!important;margin:0 0 5px!important;align-self:flex-end!important;flex:none; }
+html[data-kr-enabled="true"] #chat-input-wrapper :is(button[aria-label="Chat identity"],button[aria-label="Emotes"]) { box-sizing:border-box;width:30px!important;height:30px!important;min-width:30px;min-height:30px;padding:5px!important;border-radius:7px!important; }
+html[data-kr-enabled="true"] #chat-input-wrapper > button[aria-label="Emotes"] { align-self:flex-end!important;margin:0 0 5px!important; }
+html[data-kr-enabled="true"] #chat-input-wrapper [data-testid="chat-input"] { box-sizing:border-box;line-height:20px!important; }
+html[data-kr-enabled="true"] #chat-input-wrapper .editor-paragraph { margin:0; }
+/* The new icon-only send button must reach zero width when Kick collapses it. */
+html[data-kr-enabled="true"] #send-message-button[data-icon-only="true"] { padding:0!important;min-width:0!important;min-height:36px;height:36px;align-self:flex-end; }
+html[data-kr-enabled="true"] #send-message-button[data-icon-only="true"]:not(.w-0) { width:36px; }
+html[data-kr-enabled="true"] #send-message-button[data-icon-only="true"].w-0 { width:0!important;padding:0!important;margin-inline:0!important;border-width:0!important; }
+/* Native chat islands keep their controls and expandable content. */
+html[data-kr-enabled="true"] #channel-chatroom [data-island="true"] { background:var(--kr-panel)!important;color:var(--edge-color-surface-fg-default)!important;border:1px solid var(--kr-border);border-radius:11px!important;box-shadow:none!important; }
+/* Gift leaderboards, activity details and chatter search in Kick's chat islands. */
+html[data-kr-enabled="true"] #channel-chatroom [data-island] { backdrop-filter:none!important; }
+html[data-kr-enabled="true"] #channel-chatroom [data-island] :is([data-leaderboard],[data-detail]) { border:1px solid #ffffff10!important;border-radius:9px!important;background:var(--kr-raised)!important;color:#e7e7ed!important;box-shadow:none!important; }
+html[data-kr-enabled="true"] #channel-chatroom [data-island] [data-detail] { padding:10px; }
+html[data-kr-enabled="true"] #channel-chatroom [data-island] [data-detail-header] { color:#e7e7ed;font-size:13px; }
+html[data-kr-enabled="true"] #channel-chatroom [data-island] [data-leaderboard] [data-scroll-list] { border-color:var(--kr-border)!important;border-width:1px 0!important; }
+html[data-kr-enabled="true"] #channel-chatroom [data-island] [role="radiogroup"] { background:#ffffff05!important;border:1px solid var(--kr-border);border-radius:8px!important; }
+html[data-kr-enabled="true"] #channel-chatroom [data-island] [role="radio"] { border-radius:6px!important;color:var(--kr-muted)!important; }
+html[data-kr-enabled="true"] #channel-chatroom [data-island] [role="radio"][aria-checked="true"] { background:rgba(var(--kr-accent-rgb),.12)!important;color:var(--kr-accent)!important;box-shadow:none!important; }
+html[data-kr-enabled="true"] #channel-chatroom [data-island] :is([data-activity],[data-header] button,[data-detail-header] button) { border-radius:7px!important; }
+html[data-kr-enabled="true"] #channel-chatroom [data-island] [data-activity]:not([data-activity="goals"]) { background:#ffffff06!important;color:var(--kr-muted)!important;border:1px solid var(--kr-border); }
+html[data-kr-enabled="true"] #channel-chatroom [data-island] :is([data-activity],[data-header] button,[data-detail-header] button):hover { background:#ffffff0b!important;color:#f4f4f5!important; }
+html[data-kr-enabled="true"] #channel-chatroom section:has(input[aria-label="Search active chatters"]) { background:var(--kr-panel)!important;color:#e7e7ed!important; }
+html[data-kr-enabled="true"] #channel-chatroom label:has(> input[aria-label="Search active chatters"]) { background:#ffffff04!important;border:1px solid #ffffff12!important;border-radius:9px!important;box-shadow:none!important; }
+html[data-kr-enabled="true"] #channel-chatroom label:has(> input[aria-label="Search active chatters"]):focus-within { border-color:rgba(var(--kr-accent-rgb),.4)!important;outline:none!important;box-shadow:none!important; }
+html[data-kr-enabled="true"] #channel-chatroom input[aria-label="Search active chatters"] { color:#e7e7ed!important; }
+html[data-kr-enabled="true"] #channel-chatroom input[aria-label="Search active chatters"]::placeholder { color:var(--kr-muted)!important; }
 html[data-kr-enabled="true"] main :is(h1,h2,h3) { letter-spacing: -.025em; }
 html[data-kr-enabled="true"] [data-card-link] { border-radius: 12px; }
 html[data-kr-enabled="true"] [class*="group/card"] { border-radius: 12px !important; }
@@ -277,3 +308,15 @@ html[data-kr-enabled="true"] #channel-chatroom [aria-controls="prediction-detail
 @media (prefers-reduced-motion: reduce) {
   html[data-kr-enabled="true"] #sidebar-wrapper * { transition: none !important; }
 }
+
+/* Preserve Immersion's square stream surfaces after Kick's player update. */
+html[data-kr-enabled="true"] main :is([class~="group/frame"],#injected-channel-player,#video-player) { border-radius:0!important; }
+html[data-kr-enabled="true"] main [class~="group/frame"] video { border-radius:0!important; }
+/* Restore the normal channel player's video-shaped, edge-to-edge surface. */
+html[data-kr-enabled="true"]:not([data-kr-full-player]):not(:has(:fullscreen,[data-theatre="true"])) main:not([data-kr-multi-active="true"]) [class~="group/frame"][data-banner="false"] {
+  box-sizing:border-box!important;width:100%!important;max-width:none!important;margin:0!important;
+  height:auto!important;min-height:0!important;max-height:none!important;aspect-ratio:16/9!important;
+  border-radius:0!important;background:#000!important;box-shadow:none!important;
+}
+/* Kick's sampled ambient canvases are decorative, not the playback surface. */
+html[data-kr-enabled="true"] :is([data-page-background],canvas[class*="--ambient-"]) { display:none!important; }

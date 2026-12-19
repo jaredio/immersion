@@ -3,7 +3,7 @@
   const { channelSlug, multiState, multiURL } = KickRefined;
   const {text,attr,css}=KickRefinedMultiView;
   const pageChannel=()=>globalThis.KickRefinedChannelPage?.routeSlug()||channelSlug(location.pathname,location.origin);
-  function create({ getChannels, onKeydown, support, channelPanel, onWatchProfileVideo, onPreviewProfileClip, onPopoutProfileMedia, onDragProfileMedia }) {
+  function create({ experimental=false, onDragStream, getChannels, onKeydown, support, channelPanel, onWatchProfileVideo, onPreviewProfileClip, onPopoutProfileMedia, onDragProfileMedia }) {
     globalThis.KickRefinedPerf?.count('workspace.creations');
     const {host,shadow,panel,directory,toolbarToggle,stage,gridElement,divider,sizing,stylesReady,$,decorate} =
       KickRefinedMultiView.create({onKeydown,onPosition:schedulePosition});
@@ -26,7 +26,7 @@
     function selectedChat(){return clipTiles.size?retainedChat||state.chat:state.chat;}
     function chatChannels(){return [...new Set([...state.channels,...(clipTiles.size&&retainedChat?[retainedChat]:[])])];}
     function discardClips(){for(const [key,tile]of clipTiles){tile.scope.dispose();audio.delete(key);}clipTiles.clear();clipFocus='';clipReturn=null;retainedChat='';}
-    let nativeStatusFrame=0,listeningVolume=1,savedVolume=false;
+    let nativeLayoutStyle='',nativeStatusFrame=0,listeningVolume=1,savedVolume=false;
     const hiddenInfo=new Map();let mainMarker=null,resizing=null,resizeOwner=divider,resizeGrid=null;
     const nativeOverlaySelector='#user-identity,[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[data-radix-portal],[data-floating-ui-portal]';
     const metadata=KickRefinedMultiMetadata.create({
@@ -81,7 +81,7 @@
       sessionStore.save({
         multiVolume: listeningVolume,
         multiToolbarHidden: toolbarHidden,
-        multiview: previousWorkspace || state
+        multiview: previousWorkspace || studio?.persistentState() || state
       });
     }
     function persist() {
@@ -94,12 +94,14 @@
     }
     function hideChannelInfo(){
       if(!context?.main)return;
-      for(const child of hiddenInfo.keys())if(child.parentElement!==context.main)restoreInfoChild(child);
+      for(const child of hiddenInfo.keys())if(!context.main.contains(child))restoreInfoChild(child);
       if(mainMarker===null)mainMarker={value:context.main.getAttribute('data-kr-multi-active')};
       context.main.dataset.krMultiActive='true';
-      for(const child of context.main.children){
+      const parents=[context.main];
+      for(let node=context.player?.parentElement;node&&node!==context.main;node=node.parentElement)parents.push(node);
+      for(const child of parents.flatMap(parent=>[...parent.children])){
         if(!context.player||child.matches(`#kr-channel-library,${nativeOverlaySelector}`)||child.querySelector(`#kr-channel-library,[data-testid="channel-videos-tab"],${nativeOverlaySelector}`)){restoreInfoChild(child);continue;}
-        if(child===host||child===context.player||child.matches('script,style,link'))continue;
+        if(child===host||child===context.player||child.contains(context.player)||child.matches('script,style,link,#kr-multi-drop,#kr-drag-chip'))continue;
         if(!hiddenInfo.has(child))hiddenInfo.set(child,child.getAttribute('data-kr-single-info'));
         if(child.dataset.krSingleInfo!=='true')child.dataset.krSingleInfo='true';
       }
@@ -137,6 +139,7 @@
       if(video!==wiredVideo) {
         nativeVideoScope?.dispose();nativeVideoScope=null;nativeStatusFrame=0;wiredVideo=video;
         if(video&&workspaceScope){nativeVideoScope=workspaceScope.child();
+        nativeVideoScope.listen(video,'resize',()=>studio?.arrange());
         for(const type of ['volumechange','play','pause','ended'])nativeVideoScope.listen(video,type,()=>{
           if(!active||nativeStatusFrame)return;
           nativeStatusFrame=1;nativeVideoScope.frame(()=>{
@@ -159,7 +162,7 @@
         // Align the side rail with the main player, then balance overflow rows.
         const grid=$('#multi-grid'),all=new Map([...tiles,...clipTiles]),rail=[...all.values()].filter(tile=>tile.slug!==focusKey()),featured=all.get(focusKey());
         let plan=null;
-        if(state.layout==='focus'&&stage.clientWidth>640&&innerWidth>900&&rail.length&&featured){
+        if(!studio&&state.layout==='focus'&&stage.clientWidth>640&&innerWidth>900&&rail.length&&featured){
           const measure=tile=>{const card=tile.card.getBoundingClientRect(),player=tile.player.getBoundingClientRect();return {chromeHeight:card.height-player.height,borderWidth:card.width-player.width,aspectRatio:16/9,playerWidth:player.width};};
           const main=measure(featured),others=rail.map(measure);
           if([main,...others].every(box=>box.playerWidth>0))plan=KickRefinedMultiLayout.focusPlan({width:grid.clientWidth,focusSize:state.focusSize,gap:parseFloat(getComputedStyle(grid).columnGap)||0,featured:main,rail:others});
@@ -171,16 +174,19 @@
         const r=context.chat.getBoundingClientRect(),p=context.chat.parentElement.getBoundingClientRect();
         chatBox={left:`${r.left-p.left+context.chat.parentElement.scrollLeft}px`,top:`${r.top-p.top+context.chat.parentElement.scrollTop}px`,width:`${r.width}px`,height:`${r.height}px`};
       }
-      const mounted=active&&native&&context?.player?.isConnected,tile=mounted?tiles.get(context.slug):null,show=!!tile;
+      const mounted=active&&native&&context?.player?.isConnected,tile=mounted?tiles.get(context.slug):null,show=!!tile&&!studio?.hiddenNative;
       const frameScales=[];
       if(layoutChanged)for(const tile of tiles.values())if(tile.frameViewport&&tile.frame&&!tile.viewportLocked){
-        const {width,height}=tile.frameViewport,box=tile.player.getBoundingClientRect();
+        const {width}=tile.frameViewport,box=tile.player.getBoundingClientRect();
+        // Keep Kick's responsive width stable. The frame may have mounted before
+        // the first layout pass, so its initial height is not a video dimension.
+        const height=studio?width/(tile.aspect||16/9):tile.frameViewport.height;
         const scale=Math.min(box.width/width,box.height/height);
         if(scale>0){
           const matches=Math.abs(box.width-width)<1&&Math.abs(box.height-height)<1;
           // Keep the frame's control bar flush with the pane bottom when the aspect ratios differ.
           const transform=matches?'none':`translate(${(box.width-width*scale)/2}px, ${box.height-height*scale}px) scale(${scale})`;
-          frameScales.push({tile,transform,scale:matches?1:scale});
+          frameScales.push({tile,transform,height,scale:matches?1:scale});
         }
       }
       if(show){
@@ -202,7 +208,8 @@
         if(changed)schedulePosition();
       }
       if(show)syncNativeChrome(tile);
-      for(const {tile,transform,scale} of frameScales){
+      for(const {tile,transform,height,scale} of frameScales){
+        css(tile.frame,'--multi-frame-height',height+'px');
         css(tile.frame,'--multi-frame-transform',transform);
         if(scale===(tile.frameScale??1))continue;
         tile.frameScale=scale;
@@ -210,20 +217,33 @@
       }
       if(chatBox)for(const [key,value]of Object.entries(chatBox))if(chat.overlay.style[key]!==value)chat.overlay.style[key]=value;
       if(!mounted)return;
+      applyNativeLayout();
       style(context.player,'pointer-events',show&&resizing===null?'auto':'none');
-      if(!playerBox) { style(context.player,'visibility','hidden'); return; }
+      if(!playerBox) { style(context.player,'visibility','hidden'); nativeLayoutStyle=context.player.style.cssText; return; }
       for(const [key,value]of Object.entries(playerBox))style(context.player,key,value);
       style(context.player,'visibility','visible');
+      nativeLayoutStyle=context.player.style.cssText;
     }
     function schedulePosition() { layoutScheduler.schedule(); }
+    function applyNativeLayout() {
+      if(getComputedStyle(context.main).position==='static')style(context.main,'position','relative');
+      context.player.dataset.krNativePlayer='true';
+      for(let node=context.player.parentElement;node&&node!==context.main;node=node.parentElement)style(node,'display','contents');
+      // Kick can replace inline styles during a React render. Reassert ownership
+      // on every layout pass so the player cannot return to normal document flow.
+      for(const [key,value]of Object.entries({position:'absolute',margin:'0','max-width':'none','min-width':'0','z-index':'2','max-height':'none','min-height':'0','aspect-ratio':'auto',overflow:'clip',transition:'none','box-sizing':'border-box'}))style(context.player,key,value);
+    }
     function mountNative() {
       const video=context.player.querySelector('video');
       const hover=event=>{const tile=tiles.get(context?.slug);if(tile)tile.card.dataset.hovered=String(event.type==='pointerenter');};workspaceScope.listen(context.player,'pointerenter',hover);workspaceScope.listen(context.player,'pointerleave',hover);const gesture=event=>{if(event.type==='pointermove'&&!event.buttons)return;const control=event.target.closest?.('button,input,[role=slider]');if(control&&/volume|sound|speaker|mute|slider|range/i.test([control.getAttribute('aria-label'),control.title,control.getAttribute('role'),control.getAttribute('type'),control.querySelector('svg')?.getAttribute('data-ds-icon')].join(' ')))nativeGestureUntil=Date.now()+1500;};workspaceScope.listen(context.player,'pointerdown',gesture,true);workspaceScope.listen(context.player,'pointermove',gesture,true);workspaceScope.listen(context.player,'keydown',gesture,true);
       if(!savedVolume&&video?.volume>0)listeningVolume=video.volume;
       native={muted:video?.muted??true,wasPlaying:video?!video.paused:false,pausedByUs:false};
-      if(getComputedStyle(context.main).position==='static') style(context.main,'position','relative');
-      context.player.dataset.krNativePlayer='true';
-      for(const [key,value] of Object.entries({position:'absolute','z-index':'2','max-height':'none','min-height':'0','aspect-ratio':'auto',overflow:'clip',transition:'none',visibility:'hidden','box-sizing':'border-box'})) style(context.player,key,value);
+      applyNativeLayout();
+      style(context.player,'visibility','hidden');
+      nativeLayoutStyle=context.player.style.cssText;
+      const observer=new MutationObserver(()=>{if(context?.player?.style.cssText!==nativeLayoutStyle)schedulePosition();});
+      observer.observe(context.player,{attributes:true,attributeFilter:['style']});
+      workspaceScope.defer(()=>observer.disconnect());
       resize.observe(context.main); resize.observe(host);
       audio.clear();if(video&&!video.muted&&video.volume>0)audio.add(context.slug);
     }
@@ -235,7 +255,7 @@
     function syncNativeChrome(tile){
       const video=nativeVideo();tile.lifecycle.status({hasVideo:!!video,readyState:video?.readyState||0,playing:!!video&&!video.paused&&!video.ended},{live:catalog.get(tile.slug)?.live});attr(tile.card,'data-player-state',tile.lifecycle.phase);
       const ready=globalThis.KickRefinedPlayerControls?.sync(context?.player,{getVideo:nativeVideo,getState:()=>({muted:!audio.has(tile.slug),volume:tile.volume,focused:state.layout==='focus'&&focusKey()===tile.slug,startedAt:catalog.get(tile.slug)?.startedAt}),onToggle:()=>{if(native)native.pausedByUs=false;command(tile,!audio.has(tile.slug),{action:nativeVideo()?.paused?'play':'pause'});syncNativeChrome(tile);},onVolume:(muted,volume)=>{acceptAudioIntent(tile,muted,volume);syncNativeChrome(tile);},onFocus:()=>focusStream(tile.slug)});
-      if(ready)tile.card.dataset.nativeChrome='true';
+      if(ready&&tile.card.dataset.nativeChrome!=='true'){tile.card.dataset.nativeChrome='true';studio?.arrange();}
     }
     function openNativeSettings(tile){
       const scope=context?.player;if(!scope)return;
@@ -284,7 +304,49 @@
       const tile=tiles.get(slug);if(enable&&tile?.startJob)startup.prioritize(tile.startJob);if(enable&&tile){if(!state.mixAudio)tile.volume=listeningVolume;else if(tile.volume<=0)tile.volume=tile.lastVolume||.5;tile.lastVolume=tile.volume;}
       syncAudio();if(enable&&tile)command(tile,false,{action:'play'});
     }
+    let studio=null,studioScope=null;
+    function syncStudio(){
+      if(!active||!!studio===experimental)return;
+      if(!experimental){
+        studioScope.dispose();studioScope=studio=null;
+        $('.multi-options').hidden=true;$('#multi-manage').setAttribute('aria-expanded','false');
+        updateToolbar();return;
+      }
+      studioScope=workspaceScope.child();
+      studio=KickRefinedStudio.create({
+        panel,stage,grid:gridElement,$,scope:studioScope,decorate,
+        get:()=>({state,tiles,clips:clipTiles,focusKey:focusKey(),audio,nativeKey:context.slug,nativeVideo:context.player?.querySelector('video')}),
+        position:()=>{railDirty=true;schedulePosition();},
+        commit:()=>{render();persist();},
+        restore:snapshot=>{
+          if(snapshot.state.channels.length+clipTiles.size>6)return;
+          state=snapshot.state;audio=new Set(snapshot.audio);clipFocus='';
+          for(const [key,volume] of snapshot.volumes)if(tiles.has(key))tiles.get(key).volume=volume;
+          render();persist();
+        },
+        listen:selectAudio,volume:(tile,value)=>{tile.slider.value=value;streamAction('volume',tile);},
+        drag:(event,key,header)=>onDragStream?.(event,{...catalog.get(key),slug:key},header),
+        chat:(key,visible,save=true)=>{
+          if(clipTiles.size)retainedChat=key;
+          state.chat=key;state.chatVisible=visible;render();if(save)persist();
+        },
+        focus:key=>{
+          clipFocus='';state.focus=key;
+          if(!state.studio.lockAudio&&!state.mixAudio)selectAudio(key,{enable:true});
+          if(!state.studio.pinChat){state.chat=key;if(clipTiles.size)retainedChat=key;}
+          channelDirectory.focus(key);render();persist();
+        },
+        add:values=>{
+          const slugs=[...new Set(values.map(canonical))].filter(key=>!state.channels.includes(key));
+          if(!slugs.length||slugs.some(key=>!key)||tileCount()+slugs.length>6){
+            notice('Enter new channel names that fit in the six available tiles.');return false;
+          }
+          studio.remember();state.channels.push(...slugs);notice();render();persist();return true;
+        }
+      });
+    }
     function focusStream(slug){
+      if(studio)return studio.promote(slug);
       const featured=!clipFocus&&state.layout==='focus'&&state.focus===slug;clipFocus='';
       selectAudio(slug,{enable:true});
       if(clipTiles.size)retainedChat=slug;
@@ -408,9 +470,11 @@
       if(action==='mode'){state.playerModes[slug]=tile.frameMode==='full'?'embed':'full';tile.embedFallback=false;tile.pendingAction=tile.pendingAction||(tile.playing||!tile.everLoaded?'play':'pause');dropPlayerFrame(tile);mountPlayer(tile);syncAudio();updateControls(tile);persist();return;}
       if(action==='fullscreen'){if(isNative(slug))context.player.querySelector('[data-testid="video-player-fullscreen"]')?.click();else void fullscreen.toggle(tile);return;}
       if(action!=='remove')return;
+      studio?.remember();
       state.channels=state.channels.filter(s=>s!==slug);state=multiState(state);audio.delete(slug);
       if(isNative(slug)){const v=nativeVideo();if(v&&!v.paused){native.pausedByUs=true;v.pause();}}persist();
       if(clipTiles.size){if(!state.channels.includes(state.chat))state.chat=state.channels[0]||'';render();return;}
+      if(studio){render();return;}
       if(state.channels.length===1&&state.channels[0]!==context.slug){const remaining=state.channels[0],link=getChannels().find(c=>c.slug===remaining)?.link;close({restorePlayback:false});if(link?.isConnected)link.click();else location.assign(`/${remaining}`);}
       else if(state.channels.length<=1)close();else render();
     }
@@ -434,7 +498,7 @@
     function render() {
       if(!active||destroyed)return;
       globalThis.KickRefinedPerf?.count('workspace.renders');
-      state=multiState(state);catalog=new Map(getChannels().map(c=>[c.slug,c]));
+      syncStudio();state=multiState(state);catalog=new Map(getChannels().map(c=>[c.slug,c]));
       if(!state.focus&&!clipFocus&&clipTiles.size)clipFocus=clipTiles.keys().next().value;
       for(const slug of state.channels){const details=metadata.channel(slug);if(details)catalog.set(slug,{...catalog.get(slug),...details,image:details.image||catalog.get(slug)?.image||''});}
       if(native && !state.channels.includes(context.slug)) { const v=nativeVideo();if(v&&!v.paused){native.pausedByUs=true;v.pause();} }
@@ -459,7 +523,7 @@
         select.replaceChildren(...choices.map(([slug,title])=>new Option(title,slug)));
       }
       if(select.value!==selectedChat())select.value=selectedChat();
-      hideChannelInfo();chat.render();syncAudio();updateTabTitle();channelDirectory.render();schedulePosition();
+      studio?.sync();hideChannelInfo();chat.render();syncAudio();updateTabTitle();channelDirectory.render();schedulePosition();
       const suggestions=[...catalog.keys()],suggestionsKey=suggestions.join(',');
       if(viewKeys.suggestions!==suggestionsKey){viewKeys.suggestions=suggestionsKey;$('#multi-suggestions').replaceChildren(...suggestions.map(slug=>new Option(slug,slug)));}
 
@@ -480,14 +544,14 @@
       } else if(shared){discardClips();state=multiState(shared);audio.clear();}
       for(const slug of seeds)if(!state.channels.includes(slug))add(slug,{deferRender:true});
       if(profileSelection&&state.channels.includes(profileSelection.slug))channelDirectory.select(profileSelection.slug,profileSelection.tab,{reveal:false});
-      render();if(state.layout==='focus'&&!state.mixAudio&&tiles.has(focusKey()))selectAudio(focusKey(),{enable:true});
+      render();if(state.layout==='focus'&&!state.mixAudio&&!(studio&&state.studio?.lockAudio)&&tiles.has(focusKey()))selectAudio(focusKey(),{enable:true});
       if (!temporary) persist();
       return true;
     }
     function close({restorePlayback=true}={}) {
       activationRevision++;
       if(!active)return;fullscreen.close();finishResize();sessionStore.flush();channelDirectory.reset();active=false;viewKeys.chat=viewKeys.suggestions='';layoutScheduler.cancel();resize.disconnect();
-      workspaceScope?.dispose();workspaceScope=null;nativeVideoScope=null;wiredVideo=null;nativeStatusFrame=0;titleFrame=metadataFrame=0;chat.reset();
+      workspaceScope?.dispose();studio=studioScope=null;workspaceScope=null;nativeVideoScope=null;wiredVideo=null;nativeStatusFrame=0;titleFrame=metadataFrame=0;chat.reset();
       for(const tile of clipTiles.values()){tile.scope.dispose();}clipTiles.clear();clipFocus='';retainedChat='';if(clipReturn){state.layout=clipReturn.layout;state.focus=clipReturn.focus;clipReturn=null;}
       if (previousWorkspace) {
         state = previousWorkspace;
@@ -519,6 +583,10 @@
     }
     function receivePlayerStatus(tile,data){
       const slug=tile.slug;
+      if(Number.isInteger(data.videoWidth)&&Number.isInteger(data.videoHeight)&&data.videoHeight>0){
+        const aspect=data.videoWidth/data.videoHeight;
+        if(aspect>=.25&&aspect<=4&&aspect!==tile.aspect){tile.aspect=aspect;studio?.arrange();}
+      }
       streamPlayers.status(tile,data,catalog.get(slug)?.live||'unknown');
       attr(tile.card,'data-ready-state',Number.isFinite(data.readyState)?data.readyState:0);
       if(data.hasWorkspaceControls===true)attr(tile.card,'data-native-chrome','true');
@@ -538,7 +606,7 @@
     lifetime.listen($('.multi-exit'),'click',()=>close());
     lifetime.listen($('#multi-manage'),'click',()=>{const show=$('.multi-options').hidden;$('.multi-options').hidden=!show;$('#multi-manage').setAttribute('aria-expanded',String(show));schedulePosition();});
     lifetime.listen($('#multi-add-form'),'submit',e=>{e.preventDefault();if(add($('#multi-add').value))$('#multi-add').value='';});
-    lifetime.listen($('#multi-layout'),'change',e=>{state.layout=e.target.value;if(state.layout!=='focus')clipFocus='';render();if(state.layout==='focus'&&!state.mixAudio&&tiles.has(focusKey()))selectAudio(focusKey(),{enable:true});persist();});
+    lifetime.listen($('#multi-layout'),'change',e=>{state.layout=e.target.value;if(state.layout!=='focus')clipFocus='';render();if(state.layout==='focus'&&!state.mixAudio&&!(studio&&state.studio?.lockAudio)&&tiles.has(focusKey()))selectAudio(focusKey(),{enable:true});persist();});
     lifetime.listen($('#multi-player-mode'),'change',event=>{state.playerMode=event.target.value==='full'?'full':'embed';state.playerModes={};for(const [slug,tile]of tiles)if(!isNative(slug)){tile.pendingAction=tile.pendingAction||(tile.playing||!tile.everLoaded?'play':'pause');tile.embedFallback=false;dropPlayerFrame(tile);}render();persist();});
     lifetime.listen($('#multi-suspend-offscreen'),'change',event=>{state.suspendOffscreen=event.target.checked;render();persist();});
     lifetime.listen(sizing.querySelector('input'),'input',event=>{state.focusSize=Number(event.target.value);applySizing();});
@@ -567,7 +635,7 @@
       }catch{notice('Use the browser fullscreen shortcut if workspace fullscreen is unavailable.');}
     });
     function loadSession(next) {
-      discardClips();
+      studio?.reset();discardClips();
       state = next;
       audio.clear();
       if (native && !state.channels.includes(context.slug)) {
@@ -578,7 +646,7 @@
         }
       }
       render();
-      if (state.layout === 'focus' && !state.mixAudio && tiles.has(focusKey())) {
+      if (state.layout === 'focus' && !state.mixAudio && !(studio&&state.studio?.lockAudio) && tiles.has(focusKey())) {
         selectAudio(focusKey(), {enable: true});
       }
       persist();
@@ -614,12 +682,22 @@
       if(mode==='featured'){clipFocus=key;state.layout='focus';}else if(!wasActive){state.layout='focus';clipFocus='';}
       if(!item.snapshot().paused){if(!state.mixAudio)audio.clear();audio.add(key);}render();return true;
     }
+    async function drop(slug,current,placement){
+      if(!active&&slug===current)return;
+      if(experimental&&placement){
+        if(!active&&!await activate([],current,null,true))return;
+        if(studio)return studio.drop(slug,placement);
+      }
+      return activate([slug],current,null,!active);
+    }
     function dropPreview(slug,current=findContext()){
       return current?KickRefinedMultiLayout.streamDropPreview(active?state.channels.includes(slug):current.slug===slug,active&&tileCount()>=6):null;
     }
     return {
       snapshot:()=>({active,streams:tiles.size,clips:clipTiles.size,startup:startup.snapshot(),transport:playerBus.snapshot(),restoration:{...nativeStyles.snapshot(),info:hiddenInfo.size}}),
-      open:(seeds,current,shared)=>activate(seeds,current,shared),drop:(slug,current)=>!active&&slug===current?Promise.resolve():activate([slug],current,null,!active),
+      open:(seeds,current,shared)=>activate(seeds,current,shared),drop,
+      targets:()=>studio?.targets(),
+      setExperimental(value){if(experimental!==value){experimental=value;if(active)render();}},
       addClip,canAddClip,isChatSource:chat.isSource,chatFrameRect:chat.frameRect,close,refresh,
       setPreviewMuted(value,restore=true){previewMuted=!!value;if(previewMuted)nativeGestureUntil=0;if(active&&!destroyed&&(previewMuted||restore))syncAudio();},
       dropPreview,

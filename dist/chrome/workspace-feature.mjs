@@ -14,5 +14,7 @@ import './recorded-timeline.js';
 import './recorded-player.js';
 import './multi-clip-tile.js';
 import './multi-directory.js';
+import './workspace-feed.js';
+import './workspace-studio.js';
 import './multiview.js';
 import './search.js';

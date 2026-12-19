@@ -20,7 +20,7 @@ const common = [
   'shared.js', 'sidebar-preview.js', 'social-profile-background.js', 'social-profile-data.js',
   'stream-clock.js', 'support-data.js', 'support-form.css', 'support-frame.js',
   'support.js', 'telemetry-rules.json', 'theme-start.js', 'theme.css',
-  'ui.css', 'ui.js', 'workspace-feature.mjs', 'x-background.js',
+  'ui.css', 'ui.js', 'workspace-feature.mjs', 'workspace-studio.js', 'workspace-feed.js', 'x-background.js',
   'x-post-data.js', 'x-posts.js',
   'manifest.json', 'icons/16.png', 'icons/48.png', 'icons/128.png',
   'vendor/hls.light.mjs', 'vendor/hls-LICENSE.txt',

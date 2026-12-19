@@ -280,3 +280,10 @@ html[data-kr-enabled="true"] [data-kr-discovery-grid="category-shelf"]>[data-kr-
   html[data-kr-enabled="true"] [data-kr-discovery-identity] h1{font-size:21px!important}
 }
 @media(prefers-reduced-motion:reduce){html[data-kr-enabled="true"] main[data-kr-discovery] :is([data-kr-discovery-card],[data-kr-discovery-category]>a){transition:none!important}}
+
+/* Reset Kick's new carousel auto-placement before laying out our shelves. */
+@container kr-discovery (min-width:760px){
+ html[data-kr-enabled="true"] :is([data-kr-discovery-grid="shelf"],[data-kr-discovery-grid="category-shelf"]) { grid-auto-flow:row!important;grid-auto-columns:auto!important; }
+}
+html[data-kr-enabled="true"] #kr-discovery-nav[data-inline] { width:max-content!important;max-width:calc(100% - 48px);margin:16px 24px 12px!important;align-self:flex-start;justify-self:start; }
+html[data-kr-enabled="true"] [data-kr-discovery-feature] { border-radius:0!important; }

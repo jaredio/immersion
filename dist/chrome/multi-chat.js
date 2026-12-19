@@ -66,8 +66,9 @@
       const context=getContext(),state=getState();
       syncChatPicker();
       const chat=selectedChat(),useNative=!!context.chat,original=chat===context.slug;panel.dataset.nativeChat=String(useNative);
-      const visible=!!chat&&state.chatVisible;
-      $('.multi-chat').hidden=useNative||!visible;
+      const combined=panel.dataset.combined==='true';
+      const visible=!!chat&&state.chatVisible&&!combined;
+      $('.multi-chat').hidden=!combined&&(useNative||!visible);
       if(useNative){
         // The native chat may create its own stacking context (fixed/flex).
         // Lift its visible picker above the sibling popout overlay.

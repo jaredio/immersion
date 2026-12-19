@@ -3,6 +3,7 @@
   const compactNumber=new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1}).format;
   const defaults = Object.freeze({
     enabled: true,
+    experimentalWorkspace: false,
     performance: false,
     fastChat: false,
     blockTelemetry: true,
@@ -22,7 +23,7 @@
   function normalize(input = {}) {
     const source = input && typeof input === 'object' ? input : {};
     const result = { ...defaults };
-    for (const key of ['enabled', 'performance', 'fastChat', 'blockTelemetry', 'diagnostics', 'compact', 'hideRecommended', 'textOnly', 'deletedChat', 'chatClips', 'xEmbeds', 'mediaEmbeds']) {
+    for (const key of ['enabled', 'experimentalWorkspace', 'performance', 'fastChat', 'blockTelemetry', 'diagnostics', 'compact', 'hideRecommended', 'textOnly', 'deletedChat', 'chatClips', 'xEmbeds', 'mediaEmbeds']) {
       if (typeof source[key] === 'boolean') result[key] = source[key];
     }
     for (const [key, min, max] of [['chatWidth', 280, 440], ['fontSize', 12, 18]]) {
@@ -61,7 +62,21 @@
       embedRows.set(row,(embedRows.get(row)||0)+1);row.setAttribute('data-kr-embed-row','');
       let released=false;return ()=>{if(released)return;released=true;const count=(embedRows.get(row)||1)-1;if(count)embedRows.set(row,count);else{embedRows.delete(row);row.removeAttribute('data-kr-embed-row');}};
     }
-    function multiState(input = {}) {
+  // Split trees from storage contain only current channel names and bounded ratios.
+  function workspaceLayout(value,channels) {
+    if (!value || !['auto','grid','focus','cinema','pip','custom'].includes(value.mode)) return {};
+    const unused=new Set(channels);
+    function read(node,depth=0) {
+      if (typeof node==='string') return unused.delete(node)?node:null;
+      if (depth>=5 || !Array.isArray(node) || !['x','y'].includes(node[0]) || !Number.isFinite(node[1])) return null;
+      const a=read(node[2],depth+1),b=read(node[3],depth+1);
+      return a&&b?[node[0],Math.min(.88,Math.max(.12,node[1])),a,b]:a||b;
+    }
+    const tree=read(value.tree);
+    const mode=value.mode==='custom'&&(!tree||unused.size)?'auto':value.mode;
+    return {studio:{mode,tree:unused.size?null:tree,lockAudio:value.lockAudio===true,pinChat:value.pinChat===true}};
+  }
+  function multiState(input = {}) {
     const source = input && typeof input === 'object' ? input : {};
     const channels = [];
     if (Array.isArray(source.channels)) for (const value of source.channels) {
@@ -71,7 +86,7 @@
     }
     const sizes=Object.create(null);for(const slug of channels)if(Number.isFinite(source.sizes?.[slug]))sizes[slug]=Math.max(2,Math.min(6,Math.round(source.sizes[slug])));
     const playerModes=Object.create(null);for(const slug of channels)if(['full','embed'].includes(source.playerModes?.[slug]))playerModes[slug]=source.playerModes[slug];
-    return { channels, sizes, playerModes, playerMode:source.playerMode==='embed'?'embed':'full',mixAudio:source.mixAudio===true, suspendOffscreen:source.suspendOffscreen===true, layout: ['grid', 'focus', 'columns'].includes(source.layout) ? source.layout : 'grid', chat: channels.includes(source.chat) ? source.chat : channels[0] || '', chatVisible: source.chatVisible !== false, focus: channels.includes(source.focus) ? source.focus : channels[0] || '', focusSize: Number.isFinite(source.focusSize) ? Math.max(45,Math.min(80,Math.round(source.focusSize))) : 74 };
+    return { ...workspaceLayout(source.studio,channels), channels, sizes, playerModes, playerMode:source.playerMode==='embed'?'embed':'full',mixAudio:source.mixAudio===true, suspendOffscreen:source.suspendOffscreen===true, layout: ['grid', 'focus', 'columns'].includes(source.layout) ? source.layout : 'grid', chat: channels.includes(source.chat) ? source.chat : channels[0] || '', chatVisible: source.chatVisible !== false, focus: channels.includes(source.focus) ? source.focus : channels[0] || '', focusSize: Number.isFinite(source.focusSize) ? Math.max(45,Math.min(80,Math.round(source.focusSize))) : 74 };
   }
   function multiURL(input) {
     const state = multiState(input), url = new URL('https://kick.com/');

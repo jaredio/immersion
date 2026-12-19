@@ -6,6 +6,7 @@
   function create({onKeydown,onPosition}) {
     const {api}=KickRefined;
     const iconPaths = {
+      undo:'M9 5 3 11l6 6M3 11h10a7 7 0 0 1 7 7', more:'M4 12h1m6 0h1m6 0h1',
       mix:'M4 11v2M8 7v10M12 4v16M16 7v10M20 11v2', manage:'M4 7h16M7 4v6M4 17h16M16 14v6',
       mute:'m11 5-5 4H3v6h3l5 4zM16 9l5 6m0-6-5 6', sound:'m11 5-5 4H3v6h3l5 4zM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
       soundLow:'m11 5-5 4H3v6h3l5 4zM15 8a6 6 0 0 1 0 8',

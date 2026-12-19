@@ -1,0 +1,138 @@
+import {kickIdleScripts} from './kick-content-scripts.mjs';
+import {installWorkspaceStorage,workspaceFixtures} from './workspace-benchmark-fixture.mjs';
+import playwright from 'playwright';
+import assert from 'node:assert/strict';
+import {mkdir,readFile} from 'node:fs/promises';
+
+const engine=process.env.KR_ENGINE||'chromium';
+const browser=await playwright[engine].launch({headless:true});
+const page=await browser.newPage({viewport:{width:1580,height:940}});
+const errors=[];
+page.setDefaultTimeout(4500);
+page.on('pageerror',error=>{errors.push(error.message);console.error(error);});
+const timer=setTimeout(()=>{console.error('Workspace test timed out');void browser.close();},30000);
+try{
+  await mkdir('artifacts',{recursive:true});
+  const fixture=(await readFile('tests/fixture.html','utf8')).replace('class="stage"','class="stage" id="injected-channel-player"');
+  const {frame}=await workspaceFixtures();
+  const scripts=(await Promise.all(['stream-clock','player-dom','full-player-frame','player-controls','player-frame'].map(file=>readFile('extension/'+file+'.js','utf8')))).join('\n');
+  await page.addInitScript(installWorkspaceStorage);
+  await page.route('**/*',route=>{
+    const {pathname}=new URL(route.request().url());
+    if(pathname.startsWith('/__extension/'))return route.fulfill({path:'extension/'+pathname.split('/').pop()});
+    if(route.request().isNavigationRequest())return route.fulfill({contentType:'text/html',body:route.request().frame().parentFrame()?
+      pathname.includes('/popout/')?'<div id="chatroom-messages"><div data-index="1">Sample message</div></div>':
+      frame.replace('</body>',()=>'<script>'+scripts+'</script></body>'):fixture});
+    return route.fulfill({json:{}});
+  });
+  await page.goto('https://kick.com/nightshift');
+  for(const style of ['theme','polish'])await page.addStyleTag({path:'extension/'+style+'.css'});
+  for(const file of kickIdleScripts(JSON.parse(await readFile('dist/chrome/manifest.json','utf8'))))await page.addScriptTag({path:'extension/'+file});
+  const settings=page.locator('#kr-root .toolbar button'),flag=page.locator('#experimentalWorkspace');
+  await settings.click();assert.equal(await flag.isChecked(),false);
+  await flag.check();await page.locator('#settings-dialog .close').click();
+  const root=page.locator('#kr-multi-root'),dock=root.locator('.studio-dock');
+  const tile=key=>root.locator('.multi-tile[data-channel="'+key+'"]');
+  const button=name=>root.getByRole('button',{name,exact:true});
+  const menu=async name=>{await button('Layout').click();await button(name).click();};
+  const shot=async name=>page.screenshot({path:'artifacts/'+engine+'-studio-'+name+'.png'});
+  const source=page.locator('#sidebar-wrapper a[href="/aurora"]').first();
+  await source.dragTo(page.locator('#injected-channel-player'),{targetPosition:{x:300,y:180}});
+  await dock.waitFor();await tile('aurora').waitFor();
+  await tile('aurora').locator('iframe').first().evaluate(node=>{window.originalFrame=node;});
+  async function checkFit(){
+    await page.waitForFunction(()=>[...document.querySelector('#kr-multi-root').shadowRoot.querySelectorAll('.multi-player')].every(player=>{
+      const rect=player.getBoundingClientRect(),frame=player.querySelector('iframe')?.getBoundingClientRect();
+      return rect.width>0&&Math.abs(rect.width*9/16-rect.height)<1&&(!frame||Math.abs(frame.width-rect.width)<1&&Math.abs(frame.height-rect.height)<1);
+    }));
+  }
+  await checkFit();await shot('pair');
+  await menu('Picture in picture');
+  const pip=await tile('aurora').boundingBox();
+  assert.ok(await page.evaluate(({x,y})=>document.elementFromPoint(x+25,y+55)?.id==='kr-multi-root',pip),'PiP must sit above native player');
+  await menu('Auto');
+  await button('Add streams').click();await dock.locator('#multi-add').fill('beta, gamma');await dock.locator('#multi-add').press('Enter');
+  await tile('gamma').waitFor();await menu('Grid');await shot('grid');
+  await menu('Focus');await checkFit();await shot('focus');
+  await button('Promote gamma').click();
+  assert.equal(await tile('gamma').getAttribute('data-featured'),'true');
+  await button('Promote nightshift').click();
+  await button('Fullscreen multiview').click();
+  await root.locator('[data-immersive=true]').waitFor();
+  await button('Exit workspace fullscreen').click();
+  await root.locator('[data-immersive=false]').waitFor();
+  await button('Audio mixer').click();await dock.getByLabel('Keep audio when switching focus').check();await button('Audio mixer').click();
+  await button('Chat channels').click();await dock.getByLabel('Pin chat when switching focus').check();await button('Chat channels').click();
+  await tile('aurora').locator('.multi-tile-header').click({position:{x:6,y:12}});
+  assert.equal(await tile('aurora').getAttribute('data-featured'),'true');
+  assert.equal(await root.locator('#multi-chat-channel').inputValue(),'nightshift');
+  await page.keyboard.press('Escape');assert.equal(await root.locator('#multi-layout').inputValue(),'grid');
+  await menu('Cinema');await checkFit();await shot('cinema');await button('Collapse filmstrip').click();await button('Show filmstrip').click();
+  await menu('Grid');
+  await button('Chat channels').click();await button('Combined chat').click();await button('Chat channels').click();
+  await root.locator('.studio-messages p').nth(3).waitFor();
+  await root.locator('.studio-feed nav button').nth(1).click();
+  assert.equal(await root.locator('.studio-messages p:visible').count(),1);
+  await button('Chat channels').click();await button('Combined chat').click();await button('Chat channels').click();
+  assert.equal(await root.locator('.studio-feed iframe').count(),0);
+  const drag=async (from,to,x,y)=>{
+    const box=await tile(to).boundingBox();
+    const dataTransfer=await page.evaluateHandle(()=>new DataTransfer());
+    await from.dispatchEvent('dragstart',{dataTransfer});
+    const zone=page.locator('#kr-multi-drop'),params={clientX:Math.round(box.x+x*box.width),clientY:Math.round(box.y+y*box.height),dataTransfer};
+    await zone.dispatchEvent('dragover',params);await zone.dispatchEvent('drop',params);
+    await dataTransfer.dispose();
+  };
+  const from=await tile('aurora').locator('.multi-tile-header').boundingBox(),to=await tile('beta').boundingBox();
+  await page.mouse.move(from.x+7,from.y+14);await page.mouse.down();
+  await page.mouse.move(from.x+25,from.y+14,{steps:6});
+  await page.mouse.move(to.x+to.width/2,to.y+to.height/2,{steps:14});
+  const preview=page.locator('#kr-multi-drop .studio-drop');
+  assert.equal(await preview.textContent(),'');
+  assert.equal(await page.locator('#kr-drag-chip').count(),0);
+  await page.waitForFunction(()=>{
+    const el=document.querySelector('#kr-multi-drop').shadowRoot.querySelector('.studio-drop'),style=getComputedStyle(el);
+    return style.borderTopColor==='rgb(83, 252, 24)'&&style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.opacity==='1';
+  });
+  const border=await preview.boundingBox();
+  for(const dimension of ['x','y','width','height'])assert.ok(Math.abs(border[dimension]-to[dimension])<1);
+  await shot('drag');
+  await page.mouse.move(to.x+to.width/2+1,to.y+to.height/2);await page.mouse.up();
+  await page.locator('#kr-multi-drop').waitFor({state:'detached'});
+  assert.ok((await tile('aurora').boundingBox()).y>(await tile('beta').boundingBox()).y);
+  await drag(page.locator('#sidebar-wrapper a[href="/pixelgarden"]').first(),'beta',.5,.5);
+  await tile('pixelgarden').waitFor();await button('Undo workspace change').click();await tile('beta').waitFor();
+  const gamma=await tile('gamma').boundingBox(),beta=await tile('beta').boundingBox();
+  await page.mouse.move(gamma.x+7,gamma.y+14);await page.mouse.down();
+  await page.mouse.move(beta.x+16,beta.y+beta.height/2,{steps:8});await page.mouse.up();
+  assert.ok((await tile('gamma').boundingBox()).x<(await tile('beta').boundingBox()).x);
+  await checkFit();
+  await button('Layout').click();await dock.getByLabel('Lock tile positions').check();
+  assert.equal(await tile('gamma').locator('.multi-tile-header').getAttribute('data-movable'),'false');
+  await dock.getByLabel('Lock tile positions').uncheck();await button('Layout').click();
+  await button('Layout').click();await shot('layout');await button('Layout').click();
+  await source.click({button:'right'});await page.getByText('Select for group drag').click();
+  assert.equal(await source.getAttribute('data-kr-selected'),'true');await page.keyboard.press('Escape');
+  await source.click({modifiers:['Shift']});
+  const extra=page.locator('#sidebar-wrapper a[href="/pixelgarden"]').first();
+  await extra.click({modifiers:['Shift']});
+  await drag(extra,'beta',.5,.5);await tile('pixelgarden').waitFor();
+  assert.equal(await tile('beta').count(),1,'batch drops never replace existing streams');
+  await button('Undo workspace change').click();
+  await menu('Grid');
+  await button('Manage').click();await root.locator('#multi-name').fill('Studio test');await root.locator('#multi-save').click();
+  await root.locator('#multi-sessions option').nth(1).waitFor({state:'attached'});
+  await button('Layout').click();await button('Focus').click();
+  await button('Manage').click();
+  await root.locator('#multi-sessions').selectOption({index:1});
+  await button('Manage').click();
+  assert.equal(await root.locator('#multi-layout').inputValue(),'grid');
+  await page.setViewportSize({width:1000,height:700});await checkFit();await shot('narrow');
+  await page.setViewportSize({width:1580,height:940});
+  await settings.click();await flag.uncheck();await page.locator('#settings-dialog .close').click();
+  assert.equal(await dock.count(),0);await root.locator('.multi-toolbar').waitFor();
+  assert.ok(await page.evaluate(()=>originalFrame.isConnected));
+  assert.deepEqual(errors,[]);console.log(engine+' workspace controls, splits, swap, replace, undo, focus, cinema and live opt-out passed');
+}finally{
+  clearTimeout(timer);if(!page.isClosed())await page.screenshot({path:'artifacts/'+engine+'-studio-end.png'});await browser.close();
+}

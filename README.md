@@ -63,6 +63,17 @@ Open **Immersion** at the bottom of Kick's sidebar to adjust **Appearance**, **C
 
 **Lean chat** is off by default. Enable it under **Chat** for instant scrolling and reduced motion. Updates preserve your saved preferences. To apply an update, reload the extension and refresh Kick.
 
+### Experimental workspace
+
+Turn on **Immersion → Appearance → Multiview → Experimental workspace**. It starts off. Switch it off at any time to return to the original controls.
+
+- Drag a channel onto an edge to split a tile, or onto the center to replace it. Drag a stream header onto another stream to swap them. **Undo** restores previous arrangements.
+- Right-click a sidebar channel to add it. Shift-click several channels and drag one of them to add the group. Shift-right-click keeps the browser menu.
+- Open **Layout** to choose Auto, Grid, Focus, Cinema or two-stream Picture in Picture. Tiles size automatically to the video. Turn on **Lock tile positions** to prevent accidental drops.
+- Double-click a header to focus a stream. Click a secondary preview to promote it. Escape restores your previous layout. Cinema can collapse the filmstrip.
+- **Audio** controls individual volumes, mixing and audio lock. **Chat** can follow focus or stay pinned. Optional **Combined chat** opens one Kick popout per channel and shows a read-only text feed. Select an individual channel to send messages. Extra chats close when you hide the feed.
+- **More** opens player settings and saved sessions. Saved layouts retain the arrangement locally and adapt to your window. Shared links use the standard layouts.
+
 ## Made to be yours
 
 Your preferences and saved viewing sessions stay in your browser. Immersion has no analytics or custom backend.

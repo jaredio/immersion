@@ -8,7 +8,7 @@
     if(flags?.krEnabled!=='true')return;
     const target=event.composedPath()[0];
     if(flags.krSearchReady==='true'&&pointerTypes.has(type)){
-      const launcher=target?.closest?.('button[data-testid="navbar-search"]');
+      const launcher=target?.closest?.('button[data-testid="navbar-search"],nav[data-header-scroll-nav] button[aria-label="Search"]');
       if(launcher){
         event.stopImmediatePropagation();
         if(type==='click'){

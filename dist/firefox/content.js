@@ -27,6 +27,35 @@
   let currentPath = location.pathname;
   let currentSearch = location.search, currentHash = location.hash;
   let disposed = false;
+  const selectedStreams=new Map();
+  let channelMenu=null;
+  function clearSelection(){
+    for(const row of selectedStreams.values())delete row.dataset.krSelected;
+    selectedStreams.clear();
+  }
+  function closeChannelMenu(){channelMenu?.remove();channelMenu=null;}
+  function channelContext(event){
+    if(!settings.enabled||!settings.experimentalWorkspace||event.shiftKey)return;
+    const row=event.target.closest?.('#sidebar-wrapper '+sidebarRowSelector);
+    const slug=row&&channelSlug(row.href,location.origin);if(!slug)return;
+    event.preventDefault();event.stopImmediatePropagation();closeChannelMenu();
+    const menu=channelMenu=document.createElement('div');menu.className='studio-context';
+    menu.style.left=Math.max(6,Math.min(innerWidth-208,event.clientX))+'px';
+    menu.style.top=Math.max(6,Math.min(innerHeight-140,event.clientY))+'px';
+    const option=(text,run)=>{
+      const b=document.createElement('button');b.textContent=text;b.onclick=()=>{closeChannelMenu();run();};menu.append(b);
+    };
+    option('Add to workspace',()=>void workspace().then(view=>view?.drop(slug,KickRefinedChannelPage.routeSlug()||channelSlug(location.pathname,location.origin),{})));
+    option(selectedStreams.has(slug)?'Deselect stream':'Select for group drag',()=>toggleSelected(row,slug));
+    option('Open in new tab',()=>window.open(row.href,'_blank','noopener,noreferrer'));
+    menu.onkeydown=e=>{if(e.key==='Escape'){closeChannelMenu();row.focus();}};
+    shadow.append(menu);menu.firstElementChild.focus();
+  }
+  function toggleSelected(row,slug){
+    const prev=selectedStreams.get(slug);
+    if(prev){delete prev.dataset.krSelected;selectedStreams.delete(slug);}
+    else if(selectedStreams.size<6){selectedStreams.set(slug,row);row.dataset.krSelected='true';}
+  }
   let drag = null, dropTarget = null, lastDrop = null, dragChip = null, dragFrame = 0;
   const draggableRows = new Map();
   const sidebarDetails=new WeakMap(),dirtySidebarRows=new Set();
@@ -52,6 +81,8 @@
       shadow.querySelector('.toolbar').classList.toggle('off', !settings.enabled);
       updateForm?.(settings);
     }
+    if(!settings.enabled||!settings.experimentalWorkspace){clearSelection();closeChannelMenu();if(drag?.studio)endDrag();}
+    multi?.setExperimental(settings.experimentalWorkspace);
     updateSidebarRows(true);
     clips?.setEnabled(settings.enabled&&settings.chatClips&&!settings.textOnly);
     clipPreview?.setEnabled(settings.enabled);
@@ -97,7 +128,7 @@
         <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="channel-search" type="search" placeholder="Find a channel, clip or recording…" aria-label="Search Kick" role="combobox" aria-autocomplete="list" aria-controls="channel-results" aria-describedby="search-status" aria-expanded="true" autocomplete="off"><kbd>Alt K</kbd></div>
         <div class="search-tools"><div class="search-types" role="group" aria-label="Search type"><button data-search-type="channels" aria-pressed="true">Channels</button><button data-search-type="clips" aria-pressed="false">Clips</button><button data-search-type="vods" aria-pressed="false">VODs</button></div></div>
         <div class="search-media-filters" hidden><label>Channel<input id="search-scope" aria-label="Search channel" placeholder="Channel name" autocomplete="off" spellcheck="false"></label><label>Posted<select id="search-time" aria-label="Search time"><option value="all">Any time</option><option value="day">Today</option><option value="week">This week</option><option value="month">This month</option></select></label></div>
-        <div class="search-sort"><label>Sort<select id="search-sort" aria-label="Search sort"><option value="recent">Relevance</option><option value="views">Most viewed</option></select></label><details class="search-guide"><summary title="Search filters" aria-label="Search filters">?</summary><div><p><code>clips:cobbruvs sort:views</code><br><code>vods:xqc "road trip"</code><br><code>clips:cobbruvs,xqc time:week views:&gt;100</code></p><p>Combine <code>channel:</code>, <code>category:"Just Chatting"</code>, <code>after:2026-10-01</code>, <code>before:</code>, <code>creator:</code>, <code>duration:&lt;60</code>, quoted phrases and <code>-words</code>. Channels support <code>live:true</code>. Sort by <code>recent</code> or <code>views</code>.</p></div></details></div>
+        <div class="search-sort"><label>Sort<select id="search-sort" aria-label="Search sort"><option value="recent">Relevance</option><option value="views">Most viewed</option></select></label><details class="search-guide"><summary title="Search filters" aria-label="Search filters">Advanced</summary><div><p><code>clips:cobbruvs sort:views</code><br><code>vods:xqc "road trip"</code><br><code>clips:cobbruvs,xqc time:week views:&gt;100</code></p><p>Combine <code>channel:</code>, <code>category:"Just Chatting"</code>, <code>after:2026-10-01</code>, <code>before:</code>, <code>creator:</code>, <code>duration:&lt;60</code>, quoted phrases and <code>-words</code>. Channels support <code>live:true</code>. Sort by <code>recent</code> or <code>views</code>.</p></div></details></div>
         <div id="search-status" class="search-status" role="status" aria-live="polite"></div>
         <div class="results" id="channel-results" role="listbox" aria-label="Search results"></div><button id="search-more" class="search-more" hidden>Load more clips</button>
         <div class="footer"><span id="result-count"></span></div><div class="search-resize" tabindex="0" role="button" aria-label="Resize search window" title="Drag to resize · Arrow keys adjust"></div>
@@ -266,7 +297,7 @@
     }
     if(disposed||!settings.enabled||path!==location.pathname)return null;
     if(!multi){
-      multi=KickRefinedMulti.create({getChannels:()=>{collectChannels();return channels;},onKeydown:handleShortcut,support,channelPanel,onWatchProfileVideo:watchLibraryVideo,onPreviewProfileClip:previewLibraryClip,onPopoutProfileMedia:popoutLibraryMedia,onDragProfileMedia:dragLibraryMedia});
+      multi=KickRefinedMulti.create({experimental:settings.experimentalWorkspace,onDragStream:(e,meta,row)=>startChannelDrag(e,meta,row,false,true),getChannels:()=>{collectChannels();return channels;},onKeydown:handleShortcut,support,channelPanel,onWatchProfileVideo:watchLibraryVideo,onPreviewProfileClip:previewLibraryClip,onPopoutProfileMedia:popoutLibraryMedia,onDragProfileMedia:dragLibraryMedia});
       if(previewAudioActive)multi.setPreviewMuted(true);
     }
     return multi;
@@ -555,6 +586,7 @@
   }
   function endDrag({committed=false}={}) {
     const searchDrag=drag?.fromSearch;
+    if(committed&&drag?.batch)clearSelection();
     if(drag?.row)delete drag.row.dataset.krDragging;
     drag?.resize?.disconnect();
     cancelAnimationFrame(dragFrame);dragFrame=0;delete root.dataset.krDragging;dragChip?.remove();dragChip=null;drag=null;dropTarget?.remove();dropTarget=null;
@@ -569,6 +601,12 @@
       drag.measure=false;
       const rect=drag.main.getBoundingClientRect(),style=getComputedStyle(drag.main),left=Math.max(0,rect.left+parseFloat(style.paddingLeft||0)),top=Math.max(rect.top+parseFloat(style.paddingTop||0),0);
       drag.libraryBox=drag.library?.getBoundingClientRect();
+      if(drag.studio){
+        drag.zoneKey=null;
+        const {slug,player}=drag.context;
+        drag.board=multi?.targets()||{initial:true,items:slug?[{key:slug,rect:player?.getBoundingClientRect()||rect}]:[]};
+        drag.origin={left,top};
+      }
       Object.assign(dropTarget.style,{left:`${left}px`,top:`${top}px`,width:`${Math.max(0,Math.min(rect.right-parseFloat(style.paddingRight||0),innerWidth)-left)}px`,height:`${Math.max(0,Math.min(rect.bottom,innerHeight)-top)}px`});
     }
     if(dragChip)dragChip.style.transform=`translate3d(${Math.max(8,Math.min(innerWidth-208,drag.x+16))}px,${Math.max(8,Math.min(innerHeight-60,drag.y+16))}px,0)`;
@@ -597,30 +635,115 @@
     const details=sidebarDetails.get(row),slug=details?details.slug:channelSlug(row.href,location.origin);
     startChannelDrag(event,details||{slug,...describeChannel(row,slug)},row,false);
   }
-  function startChannelDrag(event,meta,row,fromSearch=false){
-    if(!settings.enabled||!event.dataTransfer)return;
+  function previewPlacement(e){
+    if(!drag?.board)return;
+    const {board,slug,internal,origin,preview}=drag;
+    const inside=({rect:r})=>e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
+    const hit=board.items.find(inside);
+    let side='center',label='Add stream',allowed=!board.full&&!internal;
+    const target=hit?.key;
+    let left=6,top=6,width='calc(100% - 12px)',height=width;
+    if(hit){
+      const r=hit.rect,x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+      const nearest=Math.min(x,1-x,y,1-y);
+      if(nearest<.26)side=nearest===x?'left':nearest===1-x?'right':nearest===y?'above':'below';
+      else if(board.initial)side='right';
+      const halfX=side==='left'||side==='right',halfY=side==='above'||side==='below';
+      left=r.left-origin.left+(side==='right'?r.width/2:0);
+      top=r.top-origin.top+(side==='below'?r.height/2:0);
+      width=r.width/(halfX?2:1)+'px';height=r.height/(halfY?2:1)+'px';
+      if(board.initial){
+        const ratio=16/9;
+        const w=Math.min(r.width/(halfX?2:1)-8,Math.max(0,(r.height/(halfY?2:1)-36)*ratio+2));
+        const h=(w-2)/ratio+36;
+        left+=(r.width/(halfX?2:1)-w)/2;
+        width=w+'px';height=h+'px';
+      }
+      allowed=internal||!board.full||side==='center';
+      label=side==='center'?(internal?'Swap with ':'Replace ')+target:(internal?'Move ':'Add ')+side;
+    }
+    const zoneKey=(target||'')+':'+side;
+    if(zoneKey===drag.zoneKey)return;
+    drag.zoneKey=zoneKey;
+    if(!allowed)label=board.full?'Full · drop in the center to replace':'Drop on another stream';
+    if(target===slug||(!internal&&board.items.some(item=>item.key===slug))){label='Already in workspace';allowed=false;}
+    if(board.locked){label='Layout locked';allowed=false;}
+    if(!board.items.length&&!drag.initialAllowed){allowed=false;label='Cannot add stream';}
+    if(drag.batch){
+      const batch=drag.batch.filter(key=>!board.items.some(item=>item.key===key));
+      allowed=!board.locked&&batch.length>0&&batch.length<=(board.available??6-board.items.length);
+      label=allowed?'Add '+batch.length+' streams':'Selection does not fit';
+      left=top=6;width=height='calc(100% - 12px)';
+      drag.placement={batch};
+    }else drag.placement={target,side};
+    if(allowed&&hit&&!drag.batch&&board.project){
+      const panes=board.project(slug,target,side,internal),next=panes?.get(slug);
+      if(next){
+        left=next.x-origin.left+4;top=next.y-origin.top+4;
+        width=Math.max(0,next.w-8)+'px';height=Math.max(0,next.h-8)+'px';
+        if([...panes.values()].some(r=>r.w<144||r.h<104)){
+          allowed=false;label='Too small · try another edge';
+        }
+      }
+    }
+    drag.allowed=allowed;
+    dropTarget.setAttribute('aria-label',label);
+    preview.dataset.allowed=String(allowed);
+    Object.assign(preview.style,{left:left+'px',top:top+'px',right:'auto',bottom:'auto',width,height});
+  }
+  function startChannelDrag(event,meta,row,fromSearch=false,internal=false){
+    if(!settings.enabled||(!internal&&!event.dataTransfer))return;
     const slug=meta.slug,context=KickRefinedMultiLayout.findContext(),main=context?.main;
     if(!slug || !main)return;
-    endDrag();drag={slug,row,measure:true,fromSearch};row.dataset.krDragging='true';
+    endDrag();drag={slug,row,measure:true,fromSearch,internal,context,studio:settings.experimentalWorkspace};row.dataset.krDragging='true';
     if(fromSearch){palette.dataset.dragging='true';}
-    event.dataTransfer.effectAllowed='copy';event.dataTransfer.setData('application/x-kick-refined-channel',slug);
-    const href=`https://kick.com/${slug}`;event.dataTransfer.setData('text/uri-list',href);event.dataTransfer.setData('text/plain',href);
-    const preview=multi?multi.dropPreview(slug,context):KickRefinedMultiLayout.streamDropPreview(context.slug===slug,false);drag.main=main;drag.allowed=preview.allowed;drag.resize=new ResizeObserver(resizeDrag);drag.resize.observe(main);root.dataset.krDragging='true';
+    if(!internal){
+      event.dataTransfer.effectAllowed='copy';event.dataTransfer.setData('application/x-kick-refined-channel',slug);
+      const href=`https://kick.com/${slug}`;event.dataTransfer.setData('text/uri-list',href);event.dataTransfer.setData('text/plain',href);
+    }
+    const preview=multi?multi.dropPreview(slug,context):KickRefinedMultiLayout.streamDropPreview(context.slug===slug,false);drag.main=main;drag.allowed=drag.initialAllowed=preview.allowed;
+    if(drag.studio)preview.element.classList.add('studio-drop');
+    if(drag.studio&&!internal&&!fromSearch&&selectedStreams.has(slug)&&selectedStreams.size>1)drag.batch=[...selectedStreams.keys()];
+    drag.resize=new ResizeObserver(resizeDrag);drag.resize.observe(main);root.dataset.krDragging='true';
     dropTarget=document.createElement('div');dropTarget.id='kr-multi-drop';dropTarget.setAttribute('role','region');dropTarget.setAttribute('aria-label',preview.element.getAttribute('aria-label'));
     dropTarget.style.cssText='position:fixed;z-index:500;overflow:hidden;background:transparent !important;';
-    const sr=shadowRoot(dropTarget);sr.append(preview.element);drag.preview=preview.element;document.body.append(dropTarget);
-    dragChip=document.createElement('div');dragChip.id='kr-drag-chip';dragChip.style.cssText='position:fixed;left:0;top:0;z-index:2147483646;pointer-events:none;background:transparent !important;';
-    const chipRoot=shadowRoot(dragChip),chip=document.createElement('div');chip.className='drag-channel-chip';
-    if(meta.image){const image=document.createElement('img');image.src=meta.image;image.alt='';chip.append(image);}
-    const words=document.createElement('div'),name=document.createElement('strong');name.textContent=meta.title||slug;words.append(name);chip.append(words);
-    const canvas=document.createElement('canvas');canvas.width=1;canvas.height=1;canvas.style.cssText='position:fixed;width:1px;height:1px;pointer-events:none';chipRoot.append(chip,canvas);document.body.append(dragChip);
-    event.dataTransfer.setDragImage(canvas,0,0);
+    const surface=document.fullscreenElement===main?main:document.body;
+    const sr=shadowRoot(dropTarget);sr.append(preview.element);drag.preview=preview.element;surface.append(dropTarget);
+    const canvas=document.createElement('canvas');canvas.width=1;canvas.height=1;
+    canvas.style.cssText='position:fixed;width:1px;height:1px;pointer-events:none';
+    if(drag.studio){
+      if(!internal)sr.append(canvas);
+    }else{
+      dragChip=document.createElement('div');dragChip.id='kr-drag-chip';dragChip.style.cssText='position:fixed;left:0;top:0;z-index:2147483646;pointer-events:none;background:transparent !important;';
+      const chipRoot=shadowRoot(dragChip),chip=document.createElement('div');chip.className='drag-channel-chip';
+      if(meta.image){const image=document.createElement('img');image.src=meta.image;image.alt='';chip.append(image);}
+      const name=document.createElement('strong');name.textContent=meta.title||slug;chip.append(name);
+      chipRoot.append(chip,canvas);surface.append(dragChip);
+    }
+    event.dataTransfer?.setDragImage(canvas,0,0);
     drag.x=event.clientX||row.getBoundingClientRect().right;drag.y=event.clientY||row.getBoundingClientRect().top;drawDrag();
-    dropTarget.addEventListener('dragover',e=>{if(drag){e.preventDefault();e.dataTransfer.dropEffect=drag.allowed?'copy':'none';}});
+    if(internal){
+      const session=drag;
+      const move=e=>{
+        if(drag!==session)return;
+        drag.x=e.clientX;drag.y=e.clientY;
+        if(!dragFrame)dragFrame=requestAnimationFrame(drawDrag);
+        previewPlacement(e);
+        drag.preview.dataset.over=String(!!drag.placement?.target);
+      };
+      move(event);
+      return {move,cancel(){if(drag===session)endDrag();},finish(e){
+        if(drag!==session)return;
+        move(e);
+        const {allowed,placement}=drag;endDrag();
+        if(allowed&&placement?.target)void multi?.drop(slug,context.slug,placement);
+      }};
+    }
+    dropTarget.addEventListener('dragover',e=>{if(drag){e.preventDefault();previewPlacement(e);e.dataTransfer.dropEffect=drag.allowed?'copy':'none';}});
     dropTarget.addEventListener('drop',e=>{
-      if(!drag)return;e.preventDefault();e.stopPropagation();const dropped=drag.slug,allowed=drag.allowed;
+      if(!drag)return;e.preventDefault();e.stopPropagation();previewPlacement(e);const dropped=drag.slug,allowed=drag.allowed,placement=drag.placement;
       lastDrop={slug:dropped,time:performance.now()};endDrag({committed:allowed});
-      if(allowed)void workspace().then(view=>view?.drop(dropped,KickRefinedChannelPage.routeSlug()||channelSlug(location.pathname,location.origin)));
+      if(allowed)void workspace().then(view=>view?.drop(dropped,KickRefinedChannelPage.routeSlug()||channelSlug(location.pathname,location.origin),placement));
     });
   }
   function startClipDrag(event,item){
@@ -712,7 +835,7 @@
   function markSearchFields() {
     nativeSearch?.refresh(settings.enabled);
     for (const input of document.querySelectorAll('input[data-testid="search"],nav input[type="search"],nav input[aria-label*="Search"]')) {
-      let field = input.parentElement;
+      let field = input.closest('[data-slot="input-group"]') || input.parentElement;
       for (let depth = 0; field && depth < 3; depth++, field = field.parentElement) {
         if (field.tagName === 'NAV' || field.tagName === 'FORM') break;
         if (field.classList.contains('border') || field.classList.contains('border-2') || field.querySelector('svg') || field === input.parentElement && !field.querySelectorAll('input')[1]) {
@@ -767,11 +890,11 @@
     clearTimeout(searchTimer);searchService?.destroy();
     searchWindow?.destroy();nativeSearch?.destroy();
     sidebarPreview?.reset();endDrag(); for (const row of draggableRows.keys()) restoreDraggable(row);
-    disposed = true; settingsObserver?.stop(); abort.abort(); unsubscribeDOM(); observedSidebar.disconnect(); sidebarObserver.disconnect(); multi?.destroy();
+    clearSelection();closeChannelMenu();disposed = true; settingsObserver?.stop(); abort.abort(); unsubscribeDOM(); observedSidebar.disconnect(); sidebarObserver.disconnect(); multi?.destroy();
     clipPreview?.destroy();libraryPlayers?.destroy();clipBridge?.destroy();clips?.destroy();xPosts?.destroy();mediaCards?.destroy();replyPreviews?.destroy();notices?.destroy();checkouts?.destroy();discovery?.destroy();channelPage?.destroy();channelPanel?.destroy();support?.destroy();clearTimeout(refreshTimer); settingsStore.destroy(); stopTransition();
   }
   function handleShortcut(e) {
-    if(e.key==='Escape')previewRequest++;
+    if(e.key==='Escape'){previewRequest++;closeChannelMenu();if(!drag)clearSelection();}
     if(e.key==='Escape' && drag) { e.preventDefault();endDrag();return; }
     const editable=e.composedPath().some(el=>el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)));
     if((e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&e.code==='KeyK') || (!editable&&(e.ctrlKey||e.metaKey)&&e.code==='KeyK'&&!e.altKey&&!e.shiftKey)) {
@@ -802,6 +925,8 @@
       const row=event.target.closest?.(sidebarRowSelector);
       if(sidebar?.contains(row)){dirtySidebarRows.add(row);scheduleRefresh(SIDEBAR);}
     },{capture:true,signal:abort.signal});
+    document.addEventListener('contextmenu',channelContext,{capture:true,signal:abort.signal});
+    document.addEventListener('pointerdown',event=>{if(channelMenu&&!event.composedPath().includes(channelMenu))closeChannelMenu();},{capture:true,signal:abort.signal});
     document.addEventListener('dragstart', startDrag, { capture:true, signal:abort.signal });
     document.addEventListener('dragover', trackDrag, { capture:true, signal:abort.signal });
     document.addEventListener('dragover',event=>{if(drag?.fromLibrary&&overLibrary(event)){event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect='none';}},{capture:true,signal:abort.signal});
@@ -812,6 +937,10 @@
     window.addEventListener('blur', endDrag, { signal:abort.signal });
     document.addEventListener('click', event => {
       const row=event.target.closest?.('#sidebar-wrapper a[data-testid*="-channel-"]');
+      if(row&&settings.enabled&&settings.experimentalWorkspace&&event.shiftKey&&event.button===0){
+        const slug=channelSlug(row.href,location.origin);
+        if(slug){event.preventDefault();event.stopImmediatePropagation();toggleSelected(row,slug);return;}
+      }
       if (lastDrop && performance.now()-lastDrop.time<600 && row && channelSlug(row.href,location.origin)===lastDrop.slug) {
         event.preventDefault(); event.stopImmediatePropagation(); lastDrop=null;
       }

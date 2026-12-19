@@ -10,7 +10,7 @@
     if(/^\/category\/[a-z0-9_-]+(?:\/clips)?$/i.test(clean))return 'category';
     return null;
   }
-  const navCSS=`:host{display:block;position:relative;flex:none;margin-inline-start:auto;color:#ededf5;--accent:var(--kr-accent,#b0ff8c);font:600 12px/1.4 Inter,ui-sans-serif,system-ui,sans-serif}*{box-sizing:border-box}.tabs{display:flex;align-items:center;gap:3px;padding:3px;border:1px solid #ffffff10;border-radius:9px;background:#141419}a,.compact{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:7px 10px;border:0;border-radius:6px;color:#9999ab;background:transparent;font:inherit;text-decoration:none;white-space:nowrap;cursor:pointer}svg{width:14px;height:14px;flex:none}a:hover,.compact:hover{color:#ededf5;background:#ffffff07}a[aria-current=page]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,#16161b)}a:focus-visible,.compact:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}.compact{display:none;border:1px solid #ffffff12;background:#141419;color:#e3e3ed;height:34px}.chevron{width:11px;height:11px}@media(max-width:1199px){.compact{display:inline-flex}.tabs{display:none}:host([data-open]) .tabs{position:absolute;right:0;top:calc(100% + 9px);display:flex;flex-direction:column;align-items:stretch;min-width:170px;padding:5px;background:#141419;box-shadow:0 10px 28px #0008}a{justify-content:flex-start;padding:10px 12px}}@media(max-width:450px){.compact span{display:none}.compact{width:34px;padding:7px}.compact .chevron{display:none}}`;
+  const navCSS=`:host{display:block;position:relative;flex:none;margin-inline-start:auto;color:#ededf5;--accent:var(--kr-accent,#b0ff8c);font:600 12px/1.4 Inter,ui-sans-serif,system-ui,sans-serif}*{box-sizing:border-box}.tabs{display:flex;align-items:center;gap:3px;padding:3px;border:1px solid #ffffff10;border-radius:9px;background:#141419}:host([data-inline]){margin:16px 24px 12px;align-self:flex-start;max-width:calc(100% - 48px)}a,.compact{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:7px 10px;border:0;border-radius:6px;color:#9999ab;background:transparent;font:inherit;text-decoration:none;white-space:nowrap;cursor:pointer}svg{width:14px;height:14px;flex:none}a:hover,.compact:hover{color:#ededf5;background:#ffffff07}a[aria-current=page]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,#16161b)}a:focus-visible,.compact:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}.compact{display:none;border:1px solid #ffffff12;background:#141419;color:#e3e3ed;height:34px}.chevron{width:11px;height:11px}@media(max-width:1199px){.compact{display:inline-flex}.tabs{display:none}:host([data-open]) .tabs{position:absolute;right:0;top:calc(100% + 9px);display:flex;flex-direction:column;align-items:stretch;min-width:170px;padding:5px;background:#141419;box-shadow:0 10px 28px #0008}a{justify-content:flex-start;padding:10px 12px}}@media(max-width:450px){.compact span{display:none}.compact{width:34px;padding:7px}.compact .chevron{display:none}}`;
   const icons={home:'m3 10 9-7 9 7v10H3zm6 10v-7h6v7',live:'M3 5h18v14H3zm6 3 7 4-7 4z',categories:'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',clips:'m9 7 9 5-9 5zM4 3h16v18H4z'};
   const streamCards='[data-testid="livestream-results-card"],[data-testid="clips-card"],[data-testid="vods-card"]';
   const categoryKey=link=>link?.pathname?.match(/^\/category\/([a-z0-9_-]+)\/?$/i)?.[1].toLowerCase();
@@ -142,6 +142,13 @@
     }
     function closeMenu(){if(host){host.removeAttribute('data-open');shadow.querySelector('.compact').setAttribute('aria-expanded','false');}}
     function place(){
+      const modern=document.querySelector('header nav[data-header-scroll-nav]');
+      if(modern&&main?.isConnected){
+        host.hidden=false;host.dataset.inline='true';
+        if(host.parentElement!==main)main.prepend(host);
+        return;
+      }
+      delete host.dataset.inline;
       const nav=[...document.querySelectorAll('nav')].find(node=>{
         if(node.closest('main,aside'))return false;
         const {width,height}=node.getBoundingClientRect();

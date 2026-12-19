@@ -3,11 +3,13 @@
   const {channelSlug}=KickRefined;
     function findContext() {
       const slug=globalThis.KickRefinedChannelPage?.routeSlug()||channelSlug(location.pathname,location.origin);
-      const anchor=slug && [...document.querySelectorAll('#video-player,#injected-channel-player')].find(el=>el.closest('main') && !el.closest('#clip-creator-dialog,[role="dialog"]') && el.getBoundingClientRect().width>0);
+      const anchor=slug && [...document.querySelectorAll('#video-player,#injected-channel-player,[class~="group/frame"]:has(video)')].find(el=>el.closest('main') && !el.closest('#clip-creator-dialog,[role="dialog"]') && el.getBoundingClientRect().width>0);
       const main=anchor?.closest('main') || [...document.querySelectorAll('main')].find(el=>el.getBoundingClientRect().width>0);
       if(!main) return null;
       let player=anchor||null;
-      while(player && player.parentElement!==main) player=player.parentElement;
+      // Current Kick uses a named frame inside transparent layout wrappers.
+      // Keep the actual frame as the positioned surface, rather than a contents box.
+      if(!player?.matches('[class~="group/frame"]'))while(player && player.parentElement!==main) player=player.parentElement;
       return {slug,path:location.pathname,main,player,...findChat(main,slug)};
     }
     function findChat(main,slug,previousBranch) {

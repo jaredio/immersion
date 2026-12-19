@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Immersion",
-  "version": "0.13.8",
+  "version": "0.14.0",
   "description": "A sleek dark experience for Kick, with inline multistream, adjustable layouts, quick chat tabs and leaner chat scrolling.",
   "permissions": [
     "storage",
@@ -220,6 +220,8 @@
         "recorded-player.js",
         "multi-clip-tile.js",
         "multi-directory.js",
+        "workspace-feed.js",
+        "workspace-studio.js",
         "multiview.js",
         "search.js",
         "clip-replay.js",

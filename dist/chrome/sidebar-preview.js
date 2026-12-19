@@ -2,7 +2,7 @@
 (() => {
   const rowSelector = '#sidebar-wrapper a[data-testid*="-channel-"]';
   const portalSelector = '[data-radix-popper-content-wrapper]';
-  const paneSelector = `.z-tooltip, ${portalSelector} > :is([data-state],[data-side]):has([role="tooltip"])`;
+  const paneSelector = `.z-tooltip:not([data-slot="hover-card-content"]), ${portalSelector} > :is([data-state],[data-side]):has([role="tooltip"]):not([data-slot="hover-card-content"])`;
   const nativeFrameSelector = ':scope > .w-80 > [class~="pt-0.5"] > .aspect-video.w-full';
   const mediaSelector = ':is(img,video,iframe,canvas):not([role="tooltip"] *)';
   const viewersFormat = new Intl.NumberFormat('en-US');
@@ -32,7 +32,7 @@
 
   function previewFrame(pane) {
     // Kick keeps this frame while the skeleton, thumbnail and video replace one another.
-    return pane.querySelector(nativeFrameSelector) || pane.querySelector(mediaSelector);
+    return pane.querySelector(nativeFrameSelector) || pane.querySelector('[class~="aspect-video"]:has(img,video,canvas)') || pane.querySelector(mediaSelector);
   }
 
   function create({signal, enabled, getChannel}) {
@@ -96,7 +96,8 @@
       const active = hover, nextPane = findPane(active.row);
       if (!nextPane) { clearPane(); return; }
       const preview = previewFrame(nextPane);
-      const heading = (preview.tagName === 'DIV' && preview.parentElement.nextElementSibling?.querySelector('div[title]')) || caption(nextPane, preview);
+      const modernHeading=nextPane.matches('[data-slot="hover-card-content"]')?nextPane.querySelector('a[href^="/"]:not([href*="/category/"]):not(:has(img))'):null;
+      const heading = modernHeading || (preview.tagName === 'DIV' && preview.parentElement.nextElementSibling?.querySelector('div[title]')) || caption(nextPane, preview);
       const inlineTitle = heading?.nodeType === 3;
       const nextTitle = inlineTitle ? heading.parentElement : heading;
       const titleLayout = inlineTitle ? 'inline' : 'element';

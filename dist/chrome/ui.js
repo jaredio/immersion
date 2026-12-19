@@ -181,6 +181,10 @@
               ${slider('fontSize', 'Text size', 12, 18, 1)}
             </div>
           </div>
+          <h2>Multiview</h2>
+          <div class="pref-group">
+            ${toggle('experimentalWorkspace', 'Experimental workspace', 'Drag to split or swap streams. Try Focus, Cinema and the audio mixer.')}
+          </div>
           <h2>Sidebar</h2>
           <div class="pref-group">
             ${toggle('compact', 'Compact sidebar')}

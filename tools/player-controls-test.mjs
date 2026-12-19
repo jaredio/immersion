@@ -9,10 +9,16 @@ try{
   await page.evaluate(()=>{
     const now=Date.parse('2026-01-02T10:00:00Z');Date.now=()=>now;
     window.controlState={muted:true,volume:.4,focused:false,startedAt:now-3*3600000-12*60000-34000};
-    window.options={getVideo:()=>document.querySelector('video'),getState:()=>controlState,onToggle(){},onVolume(){},onFocus(){}};
+    window.options={getVideo:()=>document.querySelector('video'),getState:()=>controlState,onToggle(){},onVolume(muted,volume){controlState.muted=muted;controlState.volume=volume;},onFocus(){}};
     KickRefinedPerf.configure(true);KickRefinedPlayerControls.sync(document.getElementById('player'),options);
   });
   await page.waitForTimeout(100);
+  const volume=page.locator('[data-kr-volume]');
+  const hit=await volume.boundingBox();assert.ok(hit.height>=28,'volume track has a generous vertical click area');
+  await volume.click({position:{x:hit.width*.8,y:3}});assert.ok(Math.abs(Number(await volume.inputValue())-80)<=2,'click above the visible track jumps to the chosen volume');
+  await volume.click({position:{x:hit.width*.2,y:hit.height-3}});assert.ok(Math.abs(Number(await volume.inputValue())-20)<=2,'click below the track also sets volume');
+  const drag=await volume.boundingBox();await page.mouse.move(drag.x+drag.width*.2,drag.y+drag.height/2);await page.mouse.down();await page.mouse.move(drag.x+drag.width*.7,drag.y+drag.height+8,{steps:5});await page.mouse.up();assert.ok(Math.abs(Number(await volume.inputValue())-70)<=2,'captured dragging keeps working outside the thin track');
+  await volume.press('ArrowRight');assert.ok(Number(await volume.inputValue())>=70,'keyboard adjustment remains available');
   assert.equal(await page.locator('[data-kr-elapsed]').textContent(),'3:12:34');
   const discoveries=await page.evaluate(()=>KickRefinedPerf.snapshot().counters['controls.discoveries']);
   await page.evaluate(()=>{document.querySelector('video').currentTime=120;for(let i=0;i<100;i++)KickRefinedPlayerControls.sync(document.getElementById('player'),options);});

@@ -18,9 +18,10 @@
     html[data-kr-full-player],html[data-kr-full-player] body{width:100%!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important;background:#09090b!important}
     html[data-kr-full-player]:not(:has([data-kr-full-player-root])) body{visibility:hidden!important}
     html[data-kr-full-player] #channel-chatroom{display:none!important}
+    html[data-kr-full-player] :is([data-page-background],canvas[class*="--ambient-"]){display:none!important}
     html[data-kr-full-player] [data-kr-full-hidden]{display:none!important}
     html[data-kr-full-player] [data-kr-full-shell]{position:static!important;transform:none!important;contain:none!important;overflow:visible!important;min-width:0!important;min-height:0!important;max-height:none!important}
-    html[data-kr-full-player] [data-kr-full-player-root]{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;aspect-ratio:auto!important;overflow:clip!important;z-index:1!important}
+    html[data-kr-full-player] [data-kr-full-player-root]{border-radius:0!important;display:block!important;position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;aspect-ratio:auto!important;overflow:clip!important;z-index:1!important}
     html[data-kr-full-player] [data-kr-full-video-shell]{width:100%!important;height:100%!important;min-height:0!important;max-height:none!important;aspect-ratio:auto!important}
     html[data-kr-full-player] [data-kr-full-player-root] video{width:100%!important;height:100%!important;object-fit:contain!important}
     /* The iframe's layout viewport stays fixed as Immersion resizes the player tile. */
@@ -126,11 +127,13 @@
     timer=0;
     if(!document.documentElement)return;
     if(!style.isConnected)(document.head||document.documentElement).append(style);
-    const candidate=[...document.querySelectorAll('#injected-channel-player,#video-player,main video')].find(node=>node.closest('main')&&!node.closest(`#clip-creator-dialog,${dialogs}`));
+    const candidate=[...document.querySelectorAll('#injected-channel-player,#video-player,[class~="group/frame"]:has(video),main video')].find(node=>node.closest('main')&&!node.closest(`#clip-creator-dialog,${dialogs}`));
     if(!candidate)return;
     if(!candidate.dispatchEvent(new Event('kick-refined:surface-ready',{bubbles:true,cancelable:true}))){timer=setTimeout(scan,100);return;}
     const main=candidate.closest('main');let root=candidate;
-    while(root.parentElement&&root.parentElement!==main)root=root.parentElement;
+    // The current frame sits inside display:contents wrappers, which cannot
+    // own viewport dimensions. Isolate the frame itself when it is available.
+    if(!root.matches('[class~="group/frame"]'))while(root.parentElement&&root.parentElement!==main)root=root.parentElement;
     if(root===main||root===document.body)return;
     const next=new Map();
     for(let branch=root;branch.parentElement&&branch!==document.body;branch=branch.parentElement)next.set(branch.parentElement,branch);

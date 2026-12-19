@@ -114,6 +114,9 @@ try{
  assert.equal(await input.inputValue(),'remote');
  assert.equal(await page.evaluate(()=>kickFallbacks),0,'click-around never hands the query back to Kick');
  await input.press('Escape');await palette.waitFor({state:'hidden'});
+ await launcher.evaluate(node=>{node.removeAttribute('data-testid');node.setAttribute('aria-label','Search');node.closest('nav').setAttribute('data-header-scroll-nav','true');});
+ await page.locator('nav[data-header-scroll-nav] button[aria-label="Search"]').click();await palette.waitFor({state:'visible'});assert.equal(await palette.getAttribute('data-search-mode'),'floating','new Kick search launcher opens our utility panel');assert.equal(await page.evaluate(()=>kickFallbacks),0);await input.press('Escape');
+ await page.locator('nav[data-header-scroll-nav] button[aria-label="Search"]').evaluate(node=>node.remove());
  await page.evaluate(()=>{const field=document.getElementById('search-fixture-field');field.replaceWith(field.querySelector('input'));for(const selector of ['#search-fixture-outside','[data-testid="navbar-search"]'])document.querySelector(selector)?.remove();});
 
  async function enableExtension(enabled){

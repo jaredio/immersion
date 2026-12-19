@@ -6,7 +6,9 @@ import path from 'node:path';
 import {workspaceFixtures} from './workspace-benchmark-fixture.mjs';
 
 const root=process.cwd(),engine=process.env.KR_ENGINE||'chromium';
-const {frame,fixture}=await workspaceFixtures();
+const {frame,fixture:legacyFixture}=await workspaceFixtures();
+// Kick's current player has no legacy IDs and lives inside a contents wrapper.
+const fixture=legacyFixture.replace('<main>','<main><div data-page-background><canvas class="saturate-[var(--ambient-saturate,1.5)]"></canvas></div><div style="display:contents"><div style="display:flex;flex-direction:column">').replace('</main>','</div></div></main>').replace('id="injected-channel-player"','class="group/frame"').replace('id="video-player"','');
 const manifest=JSON.parse(await readFile('dist/firefox/manifest.json','utf8'));
 let browser,context;
 if(engine==='firefox'){
@@ -46,6 +48,8 @@ try{
   });
   const verify=async()=>{
     const {main,others,dividerHeight}=await inspect();
+    assert.equal(await page.locator('[data-page-background]').evaluate(n=>getComputedStyle(n).display),'none','workspace hides the page glow');
+    const native=await page.evaluate(()=>{const pane=document.getElementById('kr-multi-root').shadowRoot.querySelector('[data-channel="native"] .multi-player').getBoundingClientRect(),player=document.querySelector('[data-kr-native-player]').getBoundingClientRect();return ['x','y','width','height'].every(key=>Math.abs(pane[key]-player[key])<2);});assert.equal(native,true,'native player fills its workspace pane without extra inset');
     const below=others.filter(box=>box.y>=main.bottom-1),side=others.filter(box=>box.y<main.bottom-1);
     assert.ok(below.some(box=>box.x<main.right-1),'overflow streams occupy the space beneath the focused stream');
     assert.ok(side.length>0&&side.every(box=>box.x>=main.right),'side panes stay beside the focused stream');
@@ -55,6 +59,14 @@ try{
     assert.ok(Math.abs(dividerHeight-main.height)<2,`divider ends with the focused stream: ${JSON.stringify({main,dividerHeight})}`);
   };
   await verify();
+  // Simulate Kick rerendering its native wrapper after the workspace mounts.
+  await page.evaluate(()=>document.querySelector('[data-kr-native-player]').setAttribute('style','position:relative;width:100%;height:700px'));
+  await page.waitForFunction(()=>{
+    const native=document.querySelector('[data-kr-native-player]'),tile=document.getElementById('kr-multi-root').shadowRoot.querySelector('.multi-tile[data-channel="native"] .multi-player');
+    const a=native.getBoundingClientRect(),b=tile.getBoundingClientRect();
+    return getComputedStyle(native).position==='absolute'&&['x','y','width','height'].every(key=>Math.abs(a[key]-b[key])<2);
+  });
+
   await page.evaluate(()=>{
     window.keptFrames=[...document.getElementById('kr-multi-root').shadowRoot.querySelectorAll('.multi-player iframe')];
     window.keptViewports=keptFrames.map(frame=>[frame.contentWindow.innerWidth,frame.contentWindow.innerHeight]);
