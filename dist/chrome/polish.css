@@ -473,3 +473,24 @@ html[data-kr-enabled="true"] [data-slot="hover-card-content"] [class~="aspect-vi
 html[data-kr-enabled="true"] [data-slot="hover-card-content"] [class~="aspect-video"] :is(img,video,canvas) { width:100%!important;height:100%!important;object-fit:cover!important; }
 html[data-kr-enabled="true"] [data-slot="hover-card-content"] [data-slot="avatar"] { width:32px!important;height:32px!important;flex:none!important;border-radius:50%!important;overflow:hidden!important; }
 html[data-kr-enabled="true"] [data-slot="hover-card-content"] [data-slot="avatar-image"] { width:32px!important;height:32px!important;border-radius:50%!important;aspect-ratio:1!important;object-fit:cover!important; }
+
+/* Compact navigation icons with labels that fade in without shifting the bar. */
+html[data-kr-enabled="true"] nav[data-header-scroll-nav] :is(a[data-testid^="sidebar-"],button[aria-label="Search"]) {
+  position:relative!important;box-sizing:border-box!important;width:36px!important;min-width:36px!important;height:36px!important;
+  flex:0 0 36px!important;gap:0!important;padding:0!important;border:0!important;border-radius:8px!important;background:transparent!important;
+}
+html[data-kr-enabled="true"] nav[data-header-scroll-nav] a[data-testid^="sidebar-"] > span { display:none!important; }
+html[data-kr-enabled="true"] nav[data-header-scroll-nav] :is(a[data-testid^="sidebar-"],button[aria-label="Search"]):hover { background:#ffffff07!important;color:#ededf0!important; }
+html[data-kr-enabled="true"] nav[data-header-scroll-nav]:not([data-search-open="true"]) [data-slot="input-group"] { width:36px!important;min-width:36px!important;height:36px!important;background:transparent!important;border-color:transparent!important;overflow:visible!important; }
+html[data-kr-enabled="true"] nav[data-header-scroll-nav] :is(a[data-testid^="sidebar-"],button[aria-label="Search"])::after {
+  content:attr(aria-label)!important;position:absolute!important;inset:auto!important;top:calc(100% + 10px)!important;left:50%!important;
+  width:max-content!important;height:auto!important;max-width:180px;padding:7px 10px!important;border:1px solid #ffffff16!important;border-radius:8px!important;
+  background:#19191f!important;color:#ededf0!important;font:500 12px/1.4 Inter,system-ui,sans-serif!important;white-space:nowrap;box-shadow:0 6px 20px #0005;
+  opacity:0!important;visibility:hidden!important;pointer-events:none!important;transform:translate(-50%,4px)!important;
+  transition:opacity 140ms ease,transform 140ms ease,visibility 0s 140ms!important;z-index:10;
+}
+html[data-kr-enabled="true"] nav[data-header-scroll-nav] :is(a[data-testid^="sidebar-"],button[aria-label="Search"]):is(:hover,:focus-visible)::after {
+  opacity:1!important;visibility:visible!important;transform:translate(-50%,0)!important;transition-delay:70ms,70ms,0s!important;
+}
+@media(prefers-reduced-motion:reduce){html[data-kr-enabled="true"] nav[data-header-scroll-nav] :is(a[data-testid^="sidebar-"],button[aria-label="Search"])::after{transition:none!important}}
+html[data-kr-enabled="true"] nav[data-header-scroll-nav] a[data-testid^="sidebar-"]:is([aria-current="page"],[data-state="active"]) { background:rgba(var(--kr-accent-rgb),.08)!important;color:var(--kr-accent)!important; }
